@@ -25,7 +25,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 
-import * as Speech from "expo-speech";
+import * as Speech from "./speech";
 import { File } from "expo-file-system";
 import {
   Square,
@@ -325,13 +325,7 @@ export function useLive(params: Params) {
         resume();
         return;
       }
-      Speech.speak(text, {
-        language: ["en-GB", "hu-HU", "es-ES", "fr-FR"][lang],
-        rate: slow ? 0.63 : 0.86,
-        onDone: resume,
-        onStopped: resume,
-        onError: resume,
-      });
+      Speech.speak(text, lang, slow, ui, resume);
     } catch {
       resume();
       if (headset) throw Error("Headphones");
