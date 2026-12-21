@@ -57,22 +57,31 @@ const copy = [
   ],
 ];
 
+let pairSequence = 0;
 async function redeem({ gateway, code, cert }: Invite, signal: AbortSignal) {
   const url = gateway + "/pair";
   let token;
   if (Platform.OS === "android" && NativeModules.YakkieGateway) {
-    const reply = await NativeModules.YakkieGateway.upload(
-      "pair",
-      url,
-      code,
-      cert,
-      "",
-      "",
-      "",
-      "",
-      "",
-    );
-    token = JSON.parse(reply).token;
+    const id = "pair-" + ++pairSequence;
+    const cancel = () => NativeModules.YakkieGateway.cancel(id);
+    if (signal.aborted) throw Error();
+    signal.addEventListener("abort", cancel);
+    try {
+      const reply = await NativeModules.YakkieGateway.upload(
+        id,
+        url,
+        code,
+        cert,
+        "",
+        "",
+        "",
+        "",
+        "",
+      );
+      token = JSON.parse(reply).token;
+    } finally {
+      signal.removeEventListener("abort", cancel);
+    }
   } else {
     if (cert) throw Error();
     const result = await fetch(url, {

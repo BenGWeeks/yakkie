@@ -433,6 +433,7 @@ export function LiveScreen({
   learn,
   label,
   rename,
+  savedName,
   lines,
   colors: c,
   ui,
@@ -451,6 +452,7 @@ export function LiveScreen({
   learn: (word: string, lang: number) => void;
   label: (id: number) => string;
   rename: (id: number, value: string) => void;
+  savedName: (id: number) => string;
   lines: Line[];
   colors: Palette;
   ui: number;
@@ -814,7 +816,7 @@ export function LiveScreen({
                     style={{ padding: 10 }}
                     onPress={() => {
                       setEdit(item.id);
-                      setName(label(item.id));
+                      setName(savedName(item.id));
                     }}
                   >
                     <UserRoundPen size={17} color={c.muted} />

@@ -1097,6 +1097,7 @@ export default function App() {
               openMenu={openMenu}
               learn={learnWord}
               label={label}
+              savedName={(id) => names[id] || ""}
               rename={(id, value) =>
                 N((previous) => ({ ...previous, [id]: value.trim() }))
               }
@@ -1177,7 +1178,6 @@ export default function App() {
                   </View>
                 ) : (
                   <View style={{ gap: 12 }}>
-                    {" "}
                     {denied && (
                       <Text
                         style={{ color: c.danger }}
