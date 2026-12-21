@@ -1,0 +1,29 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/yak_surface" android:paddingHorizontal="16dp" android:gravity="center_vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical">
+        <TextView android:id="@+id/yak_title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+            android:gravity="center_vertical" android:text="@string/yak_widget_label" android:textSize="12sp" android:textStyle="bold" android:textColor="#9dff0a"/>
+        <TextView android:id="@+id/yak_from" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center"
+            android:text="HU" android:textColor="#f8fafc" android:textStyle="bold"/>
+        <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/yak_arrow" android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/yak_to" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center"
+            android:text="EN" android:textColor="#f8fafc" android:textStyle="bold"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingBottom="10dp">
+        <LinearLayout android:id="@+id/yak_open" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingEnd="8dp">
+            <TextView android:id="@+id/yak_word" android:layout_width="match_parent" android:layout_height="30dp"
+                android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="25sp"
+                android:text="oroszlán" android:textColor="#f8fafc" android:textStyle="bold"/>
+            <TextView android:id="@+id/yak_meaning" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="lion" android:textColor="#94a3b8" android:textSize="16sp" />
+        </LinearLayout>
+        <ImageView android:id="@+id/yak_speak" android:layout_width="48dp" android:layout_height="48dp"
+            android:padding="12dp" android:background="@drawable/yak_disk" android:src="@drawable/yak_speaker" android:contentDescription="@string/yak_say"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/yak_footer" android:orientation="vertical" android:padding="10dp">
+        <TextView android:id="@+id/yak_pair" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#f8fafc" android:textSize="14sp"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/yak_change" android:textColor="#94a3b8" android:textSize="12sp"/>
+    </LinearLayout>
+</LinearLayout>

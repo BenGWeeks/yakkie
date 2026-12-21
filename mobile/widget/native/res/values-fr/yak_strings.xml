@@ -1,0 +1,10 @@
+<resources>
+    <string name="yak_widget_label">Mot du jour</string>
+    <string name="yak_say">Écouter</string>
+    <string name="yak_learn">Changer la langue étudiée</string>
+    <string name="yak_translate">Changer la langue de traduction</string>
+    <string name="yak_missing">Installez une voix hors ligne pour</string>
+    <string name="yak_change">Touchez une langue pour la changer</string>
+    <string name="yak_widget_label_lime">Mot du jour · Lime</string>
+    <string name="yak_widget_label_paper">Mot du jour · Paper</string>
+</resources>

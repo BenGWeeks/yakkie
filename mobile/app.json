@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "Yakkie",
+    "slug": "yakkie",
+    "scheme": "yakkie",
+    "splash": {
+      "image": "./assets/yak-adaptive.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#020617"
+    },
+    "version": "0.2.23",
+    "orientation": "default",
+    "platforms": ["ios", "android"],
+    "android": {
+      "package": "ie.getyakk.yakkie",
+      "allowBackup": false,
+      "versionCode": 25,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/yak-adaptive.png",
+        "backgroundColor": "#020617"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "ie.getyakk.yakkie",
+      "icon": "./assets/yak-ios.png"
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scan the QR code from your Yakkie gateway.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Yakkie records speech for translation when you tap Record."
+        }
+      ],
+      "./gateway/plugin.cjs",
+      "./widget/withWordWidget.cjs"
+    ],
+    "icon": "./assets/yak-ios.png"
+  }
+}

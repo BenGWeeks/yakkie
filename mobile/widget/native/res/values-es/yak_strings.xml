@@ -1,0 +1,10 @@
+<resources>
+    <string name="yak_widget_label">Palabra del día</string>
+    <string name="yak_say">Escuchar</string>
+    <string name="yak_learn">Cambiar idioma de aprendizaje</string>
+    <string name="yak_translate">Cambiar idioma de traducción</string>
+    <string name="yak_missing">Instala una voz sin conexión para</string>
+    <string name="yak_change">Toca un idioma para cambiarlo</string>
+    <string name="yak_widget_label_lime">Palabra del día · Lime</string>
+    <string name="yak_widget_label_paper">Palabra del día · Paper</string>
+</resources>

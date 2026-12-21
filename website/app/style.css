@@ -1,0 +1,91 @@
+@import "tailwindcss" source("./");
+
+@theme {
+  --color-midnight: #020617;
+  --color-brand: #9dff0a;
+  --color-on-brand: #0f172a;
+  --color-canvas: #020617;
+  --color-ink: #f8fafc;
+  --color-surface: #0f172a;
+  --color-panel: #1e293b;
+  --color-stroke: #334155;
+  --color-muted: #b6c5d9;
+  --color-accent: #9dff0a;
+  --color-reply: #20361c;
+  --breakpoint-wide: 52rem;
+}
+
+@layer base {
+  body {
+    @apply bg-midnight;
+  }
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --grid: #314436;
+    --haze: #122921;
+  }
+  [data-theme="light"] {
+    color-scheme: light;
+    --color-canvas: #f8fafc;
+    --color-ink: #0f172a;
+    --color-surface: white;
+    --color-panel: #e8eef5;
+    --color-stroke: #cbd5e1;
+    --color-muted: #475569;
+    --color-accent: #386500;
+    --color-reply: #e7fbc7;
+    --grid: #c1d5bc;
+    --haze: #ecf5e2;
+  }
+  :focus-visible {
+    @apply outline-3 outline-offset-3 outline-accent;
+  }
+  button,
+  select {
+    @apply min-h-11 cursor-pointer rounded-full border border-stroke bg-surface px-3.5 py-2.5 text-[15px] font-[650] hover:border-accent disabled:cursor-wait disabled:opacity-65;
+  }
+  select {
+    @apply max-w-full max-wide:p-2;
+  }
+  h1,
+  h2 {
+    @apply my-5 leading-[1.03] font-bold tracking-[-0.065em] wrap-anywhere;
+  }
+  h2 {
+    @apply text-[clamp(36px,5vw,56px)];
+  }
+  label,
+  summary {
+    @apply text-base font-[650];
+  }
+  summary {
+    @apply cursor-pointer py-3.5;
+  }
+  input,
+  textarea {
+    @apply mt-1.5 mb-4.5 block w-full rounded-[10px] border border-[#718198] bg-canvas p-3 text-base font-normal text-ink placeholder:text-muted;
+  }
+}
+
+@layer components {
+  .shell {
+    @apply mx-auto w-9/10 max-w-[1120px];
+  }
+  .primary {
+    @apply inline-flex cursor-pointer items-center gap-7.5 rounded-full border-0 bg-brand px-6 py-3.5 text-[17px] font-bold text-on-brand hover:bg-[#b6ff49];
+  }
+  .label {
+    @apply font-mono text-xs font-bold tracking-[1.6px] text-accent;
+  }
+  .demo {
+    background:
+      radial-gradient(var(--grid) 1px, transparent 1px) 0 0/15px 15px,
+      radial-gradient(ellipse at 50% 25%, var(--haze), var(--color-canvas));
+  }
+  .section {
+    @apply mx-auto max-w-[810px] border-t border-stroke py-12.5;
+  }
+  .fields {
+    @apply wide:grid wide:grid-cols-[3fr_2fr] wide:gap-5;
+  }
+}

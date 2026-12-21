@@ -1,0 +1,17 @@
+= Yakkie visual guidelines
+
+== Colour and contrast
+
+Default to midnight navy #020617. Use #0f172a for cards, #1e293b for raised surfaces, #334155 for outlines, #f8fafc for primary text and #94a3b8 for secondary text. Use the family lime #9dff0a for the primary action with #0f172a lettering. Light mode uses #f8fafc, white cards, #0f172a ink and #386500 for accent text. Reserve #fbbf24 for warnings, #f87171 for errors, #60a5fa for information and #9dff0a for success in dark mode. Always add a text cue.
+
+== Layout
+
+Use system sans-serif, 16–17 for body text, 12–14 for labels, 20–28 for mobile headings and fluid display sizes on the web. Use a 4-unit grid with 8, 12, 16, 24 and 32-unit gaps. Round controls and use 16–24-unit card corners. Use Lucide line icons at 18–24 units. Provide text equivalents for every icon-only action. Target at least 4.5:1 for body copy.
+
+Primary buttons use lime with a darker outline on focus in light mode. Use raised surfaces for secondary controls. Give hover and focus a visible outline or colour change. Indicate disabled controls with lower opacity and prevent activation. Give form inputs a visible label and a persistent border.
+
+== Launcher and widget
+
+Use 01 Yak from docs/brand/yak.svg as the default mark. Export transparent foreground artwork inside the central 66-unit circle on a 108-unit Android canvas. Use an opaque square for iOS, allowing the system to mask corners. Keep the four remaining concepts as design references.
+
+The daily vocabulary widget comes in Midnight, Lime and Paper. Each supports compact, medium and large layouts. Always show the source word, meaning, language codes and audio control.
