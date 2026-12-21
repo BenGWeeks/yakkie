@@ -115,17 +115,29 @@ internal class LiveAudio(private val context: ReactApplicationContext) : Lifecyc
             val detector = Utterance()
             var generation = run.generation
             var elapsed = 0L
+            // Keep Stop responsive even when the audio route stops returning samples.
+            var filled = 0
+            var lastFrame = android.os.SystemClock.elapsedRealtime()
             while (!run.stopping) {
-                val n = mic.read(frame, 0, FRAME, AudioRecord.READ_BLOCKING)
+                val n = mic.read(frame, filled, FRAME - filled, AudioRecord.READ_NON_BLOCKING)
                 if (run.stopping) break
-                check(n == FRAME)
-                elapsed += n
+                check(n >= 0)
+                filled += n
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (filled < FRAME) {
+                    check(now - lastFrame < 10000L)
+                    Thread.sleep(10)
+                    continue
+                }
+                lastFrame = now
+                filled = 0
+                elapsed += FRAME
                 if (generation != run.generation || run.muted) {
                     generation = run.generation
                     detector.reset()
                     continue
                 }
-                val rms = sqrt(frame.sumOf { it.toDouble() * it } / n)
+                val rms = sqrt(frame.sumOf { it.toDouble() * it } / FRAME)
                 if (elapsed % (FRAME * 5) == 0L) {
                     emit(run, "level") { putDouble("value", (rms / 4000).coerceIn(0.0, 1.0)) }
                 }

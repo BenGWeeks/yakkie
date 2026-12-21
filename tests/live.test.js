@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { liveQueue } from "../mobile/liveQueue.js";
+import { liveQueue, listeningHealth } from "../mobile/liveQueue.js";
 
 function session() {
   const sent = [],
@@ -401,4 +401,16 @@ test("a late fling after lifting at the bottom never triggers a jump back", () =
     "dragging",
   );
   assert.equal(transcriptMode(release, "jump"), "following");
+});
+
+test("a quiet room has microphone frames but a stalled recorder does not", () => {
+  assert.equal(listeningHealth(20000, 19900, 0, null, 0), "NO_SPEECH");
+  assert.equal(listeningHealth(20000, 16000, 0, null, 0), "MIC_STALLED");
+  assert.equal(listeningHealth(20000, 19900, 19999, null, 0), "LISTENING");
+});
+test("processing, queued speech and a delayed response are distinct", () => {
+  assert.equal(listeningHealth(20000, 19900, 19000, 19000, 1), "PROCESSING");
+  assert.equal(listeningHealth(20000, 19900, 19000, 18000, 2), "QUEUED");
+  assert.equal(listeningHealth(20000, 19900, 19000, 12000, 3), "SLOW_CLIP");
+  assert.equal(listeningHealth(20000, 19900, 19000, null, 0), "LISTENING");
 });

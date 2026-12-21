@@ -112,3 +112,14 @@ export function hasMoreBelow(height, viewport, offset, bottomSpace = 0) {
     viewport > 0 && height - bottomSpace - viewport - Math.max(0, offset) > 2
   );
 }
+
+// A level event arrives every 100ms even in a silent room.
+/** @returns {"MIC_STALLED"|"SLOW_CLIP"|"QUEUED"|"PROCESSING"|"NO_SPEECH"|"LISTENING"} */
+export function listeningHealth(now, lastFrame, lastClip, sendingSince, count) {
+  if (now - lastFrame >= 4000) return "MIC_STALLED";
+  if (sendingSince !== null && now - sendingSince >= 8000) return "SLOW_CLIP";
+  if (count > 1) return "QUEUED";
+  if (count === 1) return "PROCESSING";
+  if (now - lastClip >= 15000) return "NO_SPEECH";
+  return "LISTENING";
+}
