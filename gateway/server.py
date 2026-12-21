@@ -228,7 +228,7 @@ def suggest(lines, source, target, style):
         return
 
 
-def plausible(segment):
+def plausible(segment, language=None):
     text = segment["text"].strip().casefold()
     if not text or "\ufffd" in text or re.search(r"(\S)\1{8,}", text):
         return False
@@ -236,7 +236,10 @@ def plausible(segment):
     if not words or re.search(r"\b((?:\w+ ){1,4})\1{4,}", " ".join(words) + " "):
         return False
     score = segment.get("avg_logprob", 0)
-    return (score >= -1.0 and segment.get("compression_ratio", 0) <= 2.4
+    # Overlapping Hungarian speech can decode as fluent but unrelated phrases.
+    # Use the segment score, never a blacklist of common expressions.
+    minimum = -0.75 if language == "hu" else -1.0
+    return (score >= minimum and segment.get("compression_ratio", 0) <= 2.4
             and not (segment.get("no_speech_prob", 0) > 0.6 and score < -0.6))
 
 
@@ -257,11 +260,11 @@ def recognise(wav, source, target, reply):
             if score < -0.85 and len(segments) == 1:
                 try:
                     alt = transcribe(wav, language=reply, **fields)["segments"]
-                    if alt and all(plausible(s) and s.get("avg_logprob", -2) > score + 0.3 for s in alt):
+                    if alt and all(plausible(s, reply) and s.get("avg_logprob", -2) > score + 0.3 for s in alt):
                         return reply, alt
                 except (OSError, ValueError, KeyError):
                     pass
-    return source, [s for s in segments if source in LANG and plausible(s)]
+    return source, [s for s in segments if source in LANG and plausible(s, source)]
 
 
 def personal_reply(words, source, target):

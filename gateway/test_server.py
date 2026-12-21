@@ -118,6 +118,20 @@ class Suggestions(unittest.TestCase):
         self.assertEqual(lines[0]["translation"], "What do you want?")
 
 class LiveAudio(unittest.TestCase):
+    @patch("server.transcribe")
+    def test_hungarian_overlap(self, transcribe):
+        # Synthetic speech about a market mixed with a question about coffee.
+        false_text = "Köszönöm, hogy megtaláltad!"
+        genuine = {"text": "Köszönöm szépen!", "avg_logprob": -0.615}
+        transcribe.return_value = {"language": "hu", "segments": [
+            {"text": false_text, "avg_logprob": -0.906}, genuine,
+            {"text": false_text, "avg_logprob": -0.966}]}
+        for lang in ("auto", "hu"):
+            self.assertEqual(server.recognise(b"wav", lang, "en", None), ("hu", [genuine]))
+        self.assertTrue(server.plausible({"text": false_text, "avg_logprob": -0.35}, "hu"))
+        self.assertTrue(server.plausible({"text": "Merci", "avg_logprob": -0.85}, "fr"))
+        self.assertTrue(server.plausible({"text": "Köszönöm!"}, "hu"))
+
     def test_repetition(self):
         for bad in ["3" * 54, "ლ" * 25, "no, " * 12, "a b " * 9, "bad\ufffd", "..."]:
             self.assertFalse(server.plausible({"text": bad}))
