@@ -1,6 +1,8 @@
 import { dailyId, reviewIds } from "./homeWords";
 import { useRef, useState, useEffect, useSyncExternalStore } from "react";
 import {
+  Alert,
+  Share,
   AppState,
   View,
   Text,
@@ -10,6 +12,8 @@ import {
   StyleSheet,
 } from "react-native";
 import {
+  Share2,
+  RotateCcw,
   Settings,
   BookOpen,
   Bookmark,
@@ -24,6 +28,7 @@ import {
 } from "lucide-react-native";
 import { MenuButton } from "./Navigation";
 import { DailyArt } from "./DailyArt";
+import { shareWord } from "./shareWord";
 import { words } from "./vocabulary";
 import { hungarianGuide } from "./practice";
 import { languageNames, copy, mic } from "./copy";
@@ -405,9 +410,43 @@ export default function Home({
               </Text>
             )}
           </View>
-          <View style={s.row}>
+          <View style={[s.row, { flexWrap: "wrap" }]}>
             {icon(item, false, true)}
             {icon(item, true, true)}
+            {!reviewingWord && (
+              <Pressable
+                accessibilityLabel={
+                  ["Share", "Megosztás", "Compartir", "Partager"][ui] +
+                  " " +
+                  word
+                }
+                accessibilityRole="button"
+                onPress={async () => {
+                  try {
+                    await Share.share({ message: shareWord(daily, lang, ui) });
+                  } catch {
+                    Alert.alert(
+                      [
+                        "Couldn’t open sharing",
+                        "Nem sikerült megnyitni a megosztást",
+                        "No se pudo abrir el menú para compartir",
+                        "Impossible d’ouvrir le menu de partage",
+                      ][ui],
+                    );
+                  }
+                }}
+                style={[
+                  s.icon,
+                  {
+                    backgroundColor: "#0f2133",
+                    borderColor: "#315067",
+                    borderWidth: 1,
+                  },
+                ]}
+              >
+                <Share2 size={20} color={bright} />
+              </Pressable>
+            )}
             {reviewingWord && (
               <Pressable
                 accessibilityRole="button"
@@ -417,7 +456,10 @@ export default function Home({
                   advance(step + 1);
                   reveal(false);
                 }}
-                style={[s.button, { flex: 1, backgroundColor: bright }]}
+                style={[
+                  s.button,
+                  { flex: 1, minWidth: 110, backgroundColor: bright },
+                ]}
               >
                 <Text style={{ color: "#0f172a", fontWeight: "700" }}>
                   {t[!revealed ? 8 : step === review.length - 1 ? 10 : 9]}
@@ -425,6 +467,36 @@ export default function Home({
               </Pressable>
             )}
           </View>
+          {reviewingWord && revealed && (
+            <Pressable
+              accessibilityRole="button"
+              style={[
+                s.button,
+                s.row,
+                { borderWidth: 1, borderColor: "#315067" },
+              ]}
+              onPress={() => {
+                reviewing([
+                  ...review.slice(0, step),
+                  ...review.slice(step + 1),
+                  item,
+                ]);
+                reveal(false);
+              }}
+            >
+              <RotateCcw size={19} color={bright} />
+              <Text style={[s.name, { color: bright }]}>
+                {
+                  [
+                    "Review again",
+                    "Ismétlés újra",
+                    "Volver a repasar",
+                    "Revoir ce mot",
+                  ][ui]
+                }
+              </Text>
+            </Pressable>
+          )}
         </View>
         {!reviewingWord && (
           <View style={{ gap: 9, flex: wide ? 1 : undefined }}>

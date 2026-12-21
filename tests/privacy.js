@@ -16,6 +16,8 @@ const personal =
   /\/(?:home|Users)\/[^/\s]+\/|[a-z]:\\Users\\|[\w.+-]+@[\w-]+\.[a-z]{2,}\b|\b[\w-]+\.(?:lan|internal|local)\b/i;
 const reviewedImages = new Map(
   Object.entries({
+    "docs/screens/homeshare.jpg":
+      "5d97d492da8b68bd634cc7d01a7e84351504c642a6736d728ac5b35aee5dd148",
     "docs/screens/typed.jpg":
       "15fd5fb8102fed5cadc0408f72a4a186df0e0833b76d678fdac63a48fb4bb7e4",
     "docs/screens/result.jpg":
