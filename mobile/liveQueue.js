@@ -96,8 +96,11 @@ export function transcriptMode(mode, action, below = true) {
   if (action === "drag") return "dragging";
   if (action === "interrupt") return mode === "following" ? mode : "paused";
   if (action === "release" && mode === "dragging")
+    return below ? "paused" : "settling";
+  if (action === "fling" && (mode === "paused" || mode === "settling"))
+    return "coasting";
+  if (action === "quiet" && mode === "settling")
     return below ? "paused" : "following";
-  if (action === "fling" && mode === "paused") return "coasting";
   if (action === "settle" && mode === "coasting")
     return below ? "paused" : "following";
   return mode;

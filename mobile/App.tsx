@@ -563,12 +563,14 @@ export default function App() {
         hear(turn, from, to);
         offerLive(turn);
       }
-      const scoped = clipSpeakers(turn, ++clipNumber.current);
+      const sequence = ++clipNumber.current;
+      const scoped = clipSpeakers(turn, sequence);
       L((previous) => {
         const last = previous.at(-1);
         const start = last ? Math.max(last.start, offset) : offset;
-        const fresh = scoped.map((line: Line) => ({
+        const fresh = scoped.map((line: Line, index: number) => ({
           ...line,
+          rowKey: sequence + "-" + index,
           start: start + line.start,
         }));
         return [
@@ -1957,7 +1959,7 @@ export default function App() {
               <View style={s.inline}>
                 <Image source={yak} style={{ width: 40, height: 40 }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.title}>Yakkie 0.2.32</Text>
+                  <Text style={s.title}>Yakkie 0.2.33</Text>
                   <Text style={s.sub}>
                     {
                       [

@@ -476,33 +476,50 @@ export function LiveScreen({
     viewport = useRef(0);
 
   const mode = useRef("following");
+  const frame = useRef<number | null>(null);
+  const quiet = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const touching = useRef(false);
+  const offset = useRef(0);
+  function cancelMotion() {
+    clearTimeout(quiet.current);
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+  }
+  function latest() {
+    if (
+      mode.current !== "following" ||
+      touching.current ||
+      frame.current !== null
+    )
+      return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      if (mode.current !== "following" || touching.current) return;
+      const target = Math.max(0, contentHeight.current - viewport.current);
+      if (Math.abs(target - offset.current) > 1)
+        list.current?.scrollToOffset({ offset: target, animated: false });
+    });
+  }
   function scrollAction(action: string, e?: NativeScrollEvent) {
-    const below = e
-      ? hasMoreBelow(
-          e.contentSize.height,
-          e.layoutMeasurement.height,
-          e.contentOffset.y,
-          cardMargin,
-        )
-      : true;
+    cancelMotion();
+    if (e) offset.current = e.contentOffset.y;
+    const below = hasMoreBelow(
+      e?.contentSize.height ?? contentHeight.current,
+      e?.layoutMeasurement.height ?? viewport.current,
+      offset.current,
+      cardMargin,
+    );
     const before = mode.current;
     mode.current = transcriptMode(before, action, below);
     if (mode.current === "following") {
       if (before !== "following") hold(null);
-      latest();
+      if (action === "jump" || before !== "following") latest();
     } else if (before === "following") {
-      // Freeze the visible window even when the live buffer rolls over.
       hold(lines);
     }
-  }
-  function latest() {
-    requestAnimationFrame(() => {
-      if (mode.current === "following")
-        list.current?.scrollToOffset({
-          offset: Math.max(0, contentHeight.current - viewport.current),
-          animated: false,
-        });
-    });
+    // Android may send momentum begin after the finger has lifted.
+    if (mode.current === "settling")
+      quiet.current = setTimeout(() => scrollAction("quiet"), 120);
   }
   useEffect(() => {
     if (follow) latest();
@@ -510,9 +527,16 @@ export function LiveScreen({
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") latest();
-      else mode.current = transcriptMode(mode.current, "interrupt");
+      else {
+        touching.current = false;
+        cancelMotion();
+        mode.current = transcriptMode(mode.current, "interrupt");
+      }
     });
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      cancelMotion();
+    };
   }, []);
   const { height, width } = useWindowDimensions();
   const short = height < 490;
@@ -717,10 +741,28 @@ export function LiveScreen({
           ref={list}
           style={{ flex: 1 }}
           data={held ?? lines}
-          keyExtractor={(line, i) => String(line.start) + "-" + i}
+          keyExtractor={(line, i) => line.rowKey ?? "initial-" + i}
+          onTouchStart={() => {
+            touching.current = true;
+            cancelMotion();
+          }}
+          onTouchEnd={() => {
+            touching.current = false;
+            if (mode.current === "following") latest();
+            else if (mode.current === "settling") scrollAction("touchEnd");
+          }}
+          onTouchCancel={() => {
+            touching.current = false;
+          }}
           onScrollBeginDrag={() => scrollAction("drag")}
-          onScroll={gap.events.onScroll}
+          onScroll={(event) => {
+            gap.events.onScroll(event);
+            offset.current = event.nativeEvent.contentOffset.y;
+            if (mode.current === "settling")
+              scrollAction("motion", event.nativeEvent);
+          }}
           onScrollEndDrag={(event) => {
+            touching.current = false;
             gap.events.onScrollEndDrag(event);
             scrollAction("release", event.nativeEvent);
           }}
@@ -863,7 +905,14 @@ export function LiveScreen({
           )}
         />
         {held && (gap.below || held !== lines) && (
-          <Jump ui={ui} colors={c} onPress={() => scrollAction("jump")} />
+          <Jump
+            ui={ui}
+            colors={c}
+            onPress={() => {
+              touching.current = false;
+              scrollAction("jump");
+            }}
+          />
         )}
       </View>
       {dictating && (
