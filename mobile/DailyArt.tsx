@@ -6,70 +6,8 @@ import Svg, {
   Stop,
   G,
 } from "react-native-svg";
-import {
-  Droplets,
-  Croissant,
-  Soup,
-  Apple,
-  Utensils,
-  Coffee,
-  Armchair,
-  Milk,
-  Users,
-  Handshake,
-  Flower2,
-  Bird,
-  Fish,
-  Bean,
-  Cake,
-  GlassWater,
-  Flower,
-  Heart,
-  Sunrise,
-  House,
-  Package,
-  Disc,
-  Hexagon,
-  Drumstick,
-  Grape,
-  UtensilsCrossed,
-} from "lucide-react-native";
-
-const symbols = [
-  Heart,
-  Droplets,
-  Croissant,
-  Soup,
-  Apple,
-  Utensils,
-  Coffee,
-  Armchair,
-  Milk,
-  Users,
-  Handshake,
-  Flower2,
-  Utensils,
-  Bird,
-  Package,
-  Fish,
-  Bean,
-  Cake,
-  GlassWater,
-  Flower,
-  Heart,
-  Sunrise,
-  House,
-  Package,
-  Disc,
-  Hexagon,
-  Utensils,
-  Drumstick,
-  Grape,
-  UtensilsCrossed,
-  Utensils,
-];
+import { WordIllustration } from "./WordIllustration";
 export function DailyArt({ id }: { id: number }) {
-  const Symbol = symbols[id];
   return (
     <Svg
       viewBox="0 0 190 218"
@@ -174,14 +112,7 @@ export function DailyArt({ id }: { id: number }) {
           />
         </G>
       ) : (
-        <G>
-          <Circle cx="115" cy="128" r="88" fill="#00505e" />
-          <Circle cx="110" cy="121" r="70" fill="url(#mane)" />
-          <Circle cx="105" cy="116" r="58" fill="#ffe896" />
-          <G transform="translate(68 79)">
-            <Symbol size={74} strokeWidth={1.8} color="#51280a" />
-          </G>
-        </G>
+        <WordIllustration id={id} />
       )}
     </Svg>
   );
