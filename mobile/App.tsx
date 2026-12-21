@@ -1097,6 +1097,7 @@ export default function App() {
               openMenu={openMenu}
               learn={learnWord}
               label={label}
+              savedName={(id) => names[id] || ""}
               rename={(id, value) =>
                 N((previous) => ({ ...previous, [id]: value.trim() }))
               }
