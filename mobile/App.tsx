@@ -82,7 +82,12 @@ import {
 } from "lucide-react-native";
 import { getDocumentAsync } from "expo-document-picker";
 import { copy, codes, languageNames, examples } from "./copy";
-import { ServiceChoice, AppLanguage } from "./ServiceChoice";
+import {
+  GatewaySummary,
+  Fold,
+  ServiceChoice,
+  AppLanguage,
+} from "./ServiceChoice";
 import { type Line } from "./clip";
 function demo(i: number) {
   return examples[i].map((text, j) => ({
@@ -916,6 +921,20 @@ export default function App() {
     !practising &&
     !recording &&
     !busy;
+  const pairingControls = (
+    <Pair
+      invite={invite}
+      choose={chooseInvite}
+      colors={c}
+      ui={ui}
+      save={(config) => {
+        agreed.current = false;
+        live.warn("");
+        update(config);
+        refresh((n) => n + 1);
+      }}
+    />
+  );
   const languagesLabel =
     t[11] +
     " " +
@@ -1499,21 +1518,27 @@ export default function App() {
               <>
                 <View style={s.card}>
                   <Text style={s.heading}>{t[7]}</Text>
-                  <ServiceChoice key={revision} ui={ui} colors={c}>
-                    {!proposal && (
-                      <Pair
-                        invite={invite}
-                        choose={chooseInvite}
+                  <ServiceChoice
+                    key={revision + "-" + !!invite + "-" + !!proposal}
+                    ui={ui}
+                    colors={c}
+                  >
+                    {!proposal && !invite && (
+                      <GatewaySummary
                         colors={c}
                         ui={ui}
-                        save={(config) => {
-                          agreed.current = false;
-                          live.warn("");
-                          update(config);
-                          refresh((n) => n + 1);
-                        }}
+                        base={base}
+                        ready={storageStatus === "saved"}
                       />
                     )}
+                    {!proposal &&
+                      (storageStatus === "saved" && !invite ? (
+                        <Fold section="pair" colors={c} ui={ui}>
+                          {pairingControls}
+                        </Fold>
+                      ) : (
+                        pairingControls
+                      ))}
                     {proposal && (
                       <View style={s.card}>
                         {!!proposal.gateway && (
@@ -1591,53 +1616,57 @@ export default function App() {
                     )}
                     {!invite && (
                       <>
-                        {button(importLabel, () => void importSetup())}
-                        <Text style={[s.sub, { marginTop: 4 }]}>{m[0]}</Text>
-                        <TextInput
-                          placeholderTextColor={c.muted}
-                          style={s.input}
-                          accessibilityLabel={m[0]}
-                          placeholder="HTTPS"
-                          value={base}
-                          onChangeText={(v) => {
-                            const [server, secret, cert] = v.trim().split("#");
-                            agreed.current = false;
-                            update({
-                              base: server,
-                              token: secret || "",
-                              certificate: cert || "",
-                            });
-                          }}
-                          autoCapitalize="none"
-                          autoCorrect={false}
-                        />
-                        <SignIn
-                          colors={c}
-                          ui={ui}
-                          base={base}
-                          certificate={certificate}
-                          onSuccess={(access) => {
-                            agreed.current = false;
-                            live.warn("");
-                            update({ base, token: access, certificate });
-                            refresh((n) => n + 1);
-                          }}
-                        />
-                        <Text style={s.sub}>{m[1]}</Text>
-                        <TextInput
-                          placeholderTextColor={c.muted}
-                          accessibilityLabel={m[1]}
-                          autoCorrect={false}
-                          autoComplete="off"
-                          autoCapitalize="none"
-                          secureTextEntry
-                          value={token}
-                          style={s.input}
-                          onChangeText={(v) => {
-                            agreed.current = false;
-                            update({ base, token: v, certificate });
-                          }}
-                        />
+                        <Fold section="access" ui={ui} colors={c}>
+                          {button(importLabel, () => void importSetup())}
+                          <Text style={[s.sub, { marginTop: 4 }]}>{m[0]}</Text>
+                          <TextInput
+                            placeholderTextColor={c.muted}
+                            style={s.input}
+                            accessibilityLabel={m[0]}
+                            placeholder="HTTPS"
+                            value={base}
+                            onChangeText={(v) => {
+                              const [server, secret, cert] = v
+                                .trim()
+                                .split("#");
+                              agreed.current = false;
+                              update({
+                                base: server,
+                                token: secret || "",
+                                certificate: cert || "",
+                              });
+                            }}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                          />
+                          <SignIn
+                            colors={c}
+                            ui={ui}
+                            base={base}
+                            certificate={certificate}
+                            onSuccess={(access) => {
+                              agreed.current = false;
+                              live.warn("");
+                              update({ base, token: access, certificate });
+                              refresh((n) => n + 1);
+                            }}
+                          />
+                          <Text style={s.sub}>{m[1]}</Text>
+                          <TextInput
+                            placeholderTextColor={c.muted}
+                            accessibilityLabel={m[1]}
+                            autoCorrect={false}
+                            autoComplete="off"
+                            autoCapitalize="none"
+                            secureTextEntry
+                            value={token}
+                            style={s.input}
+                            onChangeText={(v) => {
+                              agreed.current = false;
+                              update({ base, token: v, certificate });
+                            }}
+                          />
+                        </Fold>
                         {storageStatus === "saved" && (
                           <Text style={s.sub}>
                             {
@@ -1665,11 +1694,6 @@ export default function App() {
                             }
                           </Text>
                         )}
-                        {(!!base || !!token || storageStatus === "error") &&
-                          button(p[10], () => {
-                            agreed.current = false;
-                            forget();
-                          })}
                         <Diagnostics
                           key={
                             base.length +
@@ -1687,6 +1711,11 @@ export default function App() {
                           token={token}
                           certificate={certificate}
                         />
+                        {(!!base || !!token || storageStatus === "error") &&
+                          button(p[10], () => {
+                            agreed.current = false;
+                            forget();
+                          })}
                         {!!base &&
                           !!token &&
                           button(t[9], () =>
