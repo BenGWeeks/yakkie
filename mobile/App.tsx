@@ -1888,7 +1888,7 @@ export default function App() {
               <View style={s.inline}>
                 <Image source={yak} style={{ width: 40, height: 40 }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.title}>Yakkie 0.2.25</Text>
+                  <Text style={s.title}>Yakkie 0.2.26</Text>
                   <Text style={s.sub}>
                     {
                       [
