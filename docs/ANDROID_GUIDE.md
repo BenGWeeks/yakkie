@@ -6,7 +6,7 @@
 2. Turn on your WireGuard tunnel. Leave it connected while translating.
 3. Open **Settings → Self-hosted**. Your private setup remains selected when you preview Cloud. There is no automatic failover.
 4. In the gateway portal, choose **Create pairing code** or **Invite a guest**. Tap **Scan QR code** on the phone, or use **Paste link** with the private `yakkie://setup` link. Verify the address before tapping **Connect**. The link is single-use and expires after two minutes. An administrator must enable pairing first. Keep the link private.
-5. For a gateway that accepts Amber, enter its HTTPS origin under **Private gateway**, choose **Connect with Amber** on Android and approve the login in your signer. Ask the administrator to approve your public key first. Never paste a private key. If using an older gateway, **Import setup file** is still available. **Test connection** checks the gateway and token without sending audio. It does not test the translation models. Return to **Conversation**.
+5. For a gateway that accepts Amber, expand **Manual setup & Amber**, enter its HTTPS origin under **Private gateway**, choose **Connect with Amber** on Android and approve the login in your signer. Ask the administrator to approve your public key first. Never paste a private key. If using an older gateway, **Import setup file** is still available. **Test connection** checks the gateway and token without sending audio. It does not test the translation models. Return to **Conversation**.
 6. Tap the language icon at the top right of **Conversation**. Set **From** to **Hungarian** and **Translate to** to **English**. Tap **Done**, then **Listen**, confirm everyone agrees, then grant microphone access. Try saying “Köszönöm” and pause. Look for “Thank you”.
 
 ## Share a word
@@ -93,7 +93,7 @@ Tap the pin beside a translation or **Pin phrase** in Common phrases. English-to
 
 ## If translation fails
 
-Under **Your services**, choose **Test connection**. Tap **Share diagnostics** to preview and share the last six results yourself. The report includes version, platform, test or clip status, TLS mode and elapsed time. It omits addresses, tokens, certificates, audio and transcripts. **Clear logs** removes these entries.
+Under **Your services**, choose **Test connection**. Expand **Diagnostics** and tap **Share diagnostics** to preview and share the last six results yourself. The report includes version, platform, test or clip status, TLS mode and elapsed time. It omits addresses, tokens, certificates, audio and transcripts. **Clear logs** removes these entries.
 
 - **TEST · custom TLS · OK** means the gateway accepted the token.
 - **HTTP_401** means the gateway rejected the token. Paste the full setup line again.

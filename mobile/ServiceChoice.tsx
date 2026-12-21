@@ -2,6 +2,9 @@ import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
   Cloud,
+  KeyRound,
+  QrCode,
+  Activity,
   Server,
   Zap,
   ChevronDown,
@@ -149,5 +152,113 @@ export function AppLanguage({
       </Pressable>
       {open && children}
     </>
+  );
+}
+
+export function Fold({
+  ui,
+  colors: c,
+  children,
+  section,
+}: Props & { section: "access" | "logs" | "pair" }) {
+  const [open, setOpen] = useState(false);
+  const title = {
+    access: [
+      "Manual setup & Amber",
+      "Kézi beállítás és Amber",
+      "Configuración manual y Amber",
+      "Configuration manuelle et Amber",
+    ],
+    logs: ["Diagnostics", "Diagnosztika", "Diagnóstico", "Diagnostic"],
+    pair: [
+      "Pair another gateway",
+      "Másik átjáró párosítása",
+      "Vincular otro servidor",
+      "Associer une autre passerelle",
+    ],
+  }[section][ui];
+  const Icon = { access: KeyRound, logs: Activity, pair: QrCode }[section];
+  return (
+    <View style={{ gap: 6 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        style={{
+          flexDirection: "row",
+          gap: 10,
+          alignItems: "center",
+          minHeight: 46,
+        }}
+      >
+        <Icon size={19} color={c.green} />
+        <Text style={{ flex: 1, color: c.ink, fontWeight: "600" }}>
+          {title}
+        </Text>
+        <ChevronDown
+          size={18}
+          color={c.muted}
+          style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }}
+        />
+      </Pressable>
+      {open && children}
+    </View>
+  );
+}
+
+export function GatewaySummary({
+  ui,
+  colors: c,
+  base,
+  ready,
+}: Omit<Props, "children"> & { base: string; ready: boolean }) {
+  let host = "";
+  try {
+    host = new URL(base).host;
+  } catch {
+    /* Incomplete setup */
+  }
+  const Icon = ready ? Server : QrCode;
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        backgroundColor: c.bg,
+        borderRadius: 14,
+        padding: 14,
+      }}
+    >
+      <Icon color={ready ? c.green : c.muted} size={22} />
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text style={{ fontWeight: "700", color: c.ink }}>
+          {
+            (ready
+              ? [
+                  "Gateway configured",
+                  "Átjáró beállítva",
+                  "Servidor configurado",
+                  "Passerelle configurée",
+                ]
+              : [
+                  "Connect your gateway",
+                  "Átjáró csatlakoztatása",
+                  "Conecta tu servidor",
+                  "Connectez votre passerelle",
+                ])[ui]
+          }
+        </Text>
+        {ready && !!host && (
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="middle"
+            style={{ color: c.muted }}
+          >
+            {host}
+          </Text>
+        )}
+      </View>
+    </View>
   );
 }

@@ -1,3 +1,4 @@
+import { Fold } from "./ServiceChoice";
 import { serviceWarning } from "./serviceStatus";
 import { useState, useSyncExternalStore } from "react";
 import { Text, Pressable, Share, View, Platform } from "react-native";
@@ -110,7 +111,7 @@ export function Diagnostics({
         </Text>
       )}
       {!!logs.length && (
-        <>
+        <Fold section="logs" colors={c} ui={ui}>
           <Text selectable style={{ color: c.ink, fontSize: 13 }}>
             {report}
           </Text>
@@ -121,7 +122,7 @@ export function Diagnostics({
             clearHistory();
             setStatus("");
           })}
-        </>
+        </Fold>
       )}
     </View>
   );
