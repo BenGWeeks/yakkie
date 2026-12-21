@@ -17,7 +17,7 @@ Supply configuration in the process environment outside the repository. Start wi
 
 Set `YAKKIE_ALLOWED_CLIENTS` to a comma-separated list of exact IPv4 source addresses as seen by the host, accounting for VPN source translation. Unlisted clients are dropped before the TLS handshake. If unset, any routable peer can reach authentication.
 
-Keep this single-user prototype private behind a VPN and firewall. Prefer a trusted TLS proxy forwarding only POST /clip to the loopback listener. The phone needs a trusted HTTPS certificate. Keep upstream connections on loopback or trusted HTTPS. Never expose raw AI services. Use existing models as some servers automatically download missing ones.
+Keep this single-user prototype private behind a VPN and firewall. Prefer a trusted TLS proxy forwarding POST /clip and POST /text to the loopback listener. Forward POST /pair for phone pairing and POST /session for signer access only when those features are enabled. The phone needs a trusted HTTPS certificate. Keep upstream connections on loopback or trusted HTTPS. Never expose raw AI services. Use existing models as some servers automatically download missing ones.
 
 After obtaining consent, send one multipart request with a bearer token and Content-Length. Include a file field named `file`, a source `from` and a target `to`. Use en, hu, es or fr. Only the source accepts auto. Maximum 60 seconds and 12 MiB per request. Concurrent requests receive a busy response. The gateway uses an anonymous temporary file while decoding. Review retention settings on all upstream services.
 
@@ -47,7 +47,7 @@ Replace the example origin with the exact phone-facing HTTPS origin, including a
 1. Open the private URL printed in the terminal on the same machine. It grants administrator access. Do not forward this port, log that URL or publish the portal. Stop it after setup.
 2. Supply all three upstream URLs. Saved values override matching environment variables on gateway startup. Optional blank fields use environment defaults. Keep credentials, client allowlists and TLS files in the service environment.
 3. Start or restart the gateway with `.venv/bin/python gateway/server.py`. A TLS proxy must forward the required POST routes without logging authorization headers. Keep the same network restrictions as the clip endpoint.
-4. Use **Create pairing code** or **Invite a guest**. Each new code replaces the previous pending code. Anyone holding the one-use link can claim it within two minutes. Prefer the in-app scanner. A device token remains valid until revoked. **Revoke all paired phones** clears device tokens, pending tickets and signed sessions, leaving the separate environment token unchanged.
+4. Use **Create pairing code** or **Invite a guest**. Each new code replaces the previous pending code. Anyone holding the one-use link can claim it within two minutes. Prefer the in-app scanner. A device token remains valid until revoked. **Revoke all pairings and sessions** clears device tokens, pending tickets and signed sessions, leaving the separate environment token unchanged.
 
 ### Access modes
 
