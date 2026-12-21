@@ -28,6 +28,57 @@ class GatewayModule(private val context: ReactApplicationContext) : ReactContext
     private val calls = ConcurrentHashMap<String, Call>()
 
     private val live = LiveAudio(context)
+    // App-private, excluded from Android backup. Only an explicit download can use the network.
+    private val model get() = File(context.noBackupFilesDir, "ggml-base-q5_1.bin")
+    private val modelBytes = 59707625L
+    private val downloading = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    @ReactMethod fun modelPath(promise: Promise) {
+        promise.resolve(if (model.length() == modelBytes) model.absolutePath else null)
+    }
+
+    @ReactMethod fun downloadModel(promise: Promise) {
+        if (!downloading.compareAndSet(false, true)) {
+            promise.reject("BUSY", "Download in progress")
+            return
+        }
+        Thread({
+            val temp = File(context.noBackupFilesDir, "whisper.partial")
+            try {
+                val request = Request.Builder().url("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin").build()
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                val client = OkHttpClient.Builder().followSslRedirects(false)
+                    .callTimeout(5, TimeUnit.MINUTES).build()
+                client.newCall(request).execute().use { response ->
+                    check(response.code == 200)
+                    requireNotNull(response.body).byteStream().use { input ->
+                        temp.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(65536)
+                            var total = 0L
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                total += n
+                                check(total <= modelBytes)
+                                digest.update(buffer, 0, n)
+                                output.write(buffer, 0, n)
+                            }
+                            check(total == modelBytes)
+                        }
+                    }
+                }
+                check(digest.digest().joinToString("") { "%02x".format(it) } ==
+                    "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898")
+                check(temp.renameTo(model))
+                promise.resolve(model.absolutePath)
+            } catch (_: Exception) {
+                promise.reject("MODEL", "Model download failed")
+            } finally {
+                temp.delete()
+                downloading.set(false)
+            }
+        }, "YakkieModel").start()
+    }
     private var conversation = ""
     @ReactMethod fun startLive(session: String, background:Boolean,title:String,label:String,promise: Promise) {
         conversation = java.util.UUID.randomUUID().toString()

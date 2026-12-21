@@ -1,3 +1,5 @@
+import { RecognitionSettings } from "./RecognitionSettings";
+import { localSession, readMode, localConsent } from "./deviceSpeech";
 import { clipSpeakers, speakerKey, freeSpeaker } from "./segments";
 import { Composer, typeLabel } from "./Composer";
 import { Keyboard as TypeIcon } from "lucide-react-native";
@@ -52,7 +54,7 @@ import { File, Paths } from "expo-file-system";
 import * as Speech from "./speech";
 import { AppState } from "react-native";
 import { useEffect, useEffectEvent } from "react";
-import { sendClip, gatewayUrl } from "./clip";
+import { logDevice, sendClip, gatewayUrl } from "./clip";
 import { mic } from "./copy";
 import { useRef, useState } from "react";
 import {
@@ -133,6 +135,7 @@ export default function App() {
   const landscape = width > height;
   const split = landscape && width >= 600;
   const agreed = useRef(false);
+  const [recognition, setRecognition] = useState(readMode);
   const [background, setBackground] = useState(() => {
     if (!supportsLive || Platform.OS !== "android") return false;
     try {
@@ -443,7 +446,7 @@ export default function App() {
       }
     }
   }
-  async function load() {
+  async function load(offLine = false) {
     let cached: File | undefined;
     try {
       const result = await getDocumentAsync({
@@ -460,6 +463,28 @@ export default function App() {
         throw Error();
       reset();
       selectTab("live");
+      if (offLine) {
+        await run(async (signal) => {
+          const session = localSession();
+          const started = Date.now();
+          try {
+            const output = await session.run(
+              file.uri,
+              codes[from],
+              codes[to],
+              signal,
+            );
+            logDevice(output.length ? "OK" : "NO_AUDIO", Date.now() - started);
+            return output;
+          } catch (error) {
+            logDevice("ERROR", Date.now() - started);
+            throw error;
+          } finally {
+            session.close();
+          }
+        });
+        return;
+      }
       await run((signal) =>
         sendClip(
           file.uri,
@@ -527,6 +552,7 @@ export default function App() {
     }
   }, [replyAfter]);
   const live = useLive({
+    recognition,
     background,
     base,
     token,
@@ -591,7 +617,7 @@ export default function App() {
       start();
       return;
     }
-    if (!base.trim() || !token.trim()) {
+    if (recognition !== "device" && (!base.trim() || !token.trim())) {
       configure();
       return;
     }
@@ -620,10 +646,13 @@ export default function App() {
     if (agreed.current && !sample) return begin();
     ask(
       l[0],
-      (background ? backgroundInfo[ui] : l[5]) +
-        (from >= 0 && from !== ui
-          ? "\n\n" + (background ? backgroundInfo[from] : question[from])
-          : ""),
+      recognition === "device"
+        ? localConsent[ui] +
+            (from >= 0 && from !== ui ? "\n\n" + localConsent[from] : "")
+        : (background ? backgroundInfo[ui] : l[5]) +
+            (from >= 0 && from !== ui
+              ? "\n\n" + (background ? backgroundInfo[from] : question[from])
+              : ""),
       [
         { text: t[19], style: "cancel" },
         { text: l[0], onPress: begin },
@@ -1026,7 +1055,11 @@ export default function App() {
             languages={chooseLanguages}
             start={() => {
               selectTab("live");
-              if (live.state === "off" && base.trim() && token.trim()) listen();
+              if (
+                live.state === "off" &&
+                (recognition === "device" || (base.trim() && token.trim()))
+              )
+                listen();
             }}
           />
         )}
@@ -1584,6 +1617,30 @@ export default function App() {
             </View>
             {live.state === "off" ? (
               <>
+                {supportsLive && Platform.OS === "android" && (
+                  <View style={s.card}>
+                    <RecognitionSettings
+                      ui={ui}
+                      colors={c}
+                      mode={recognition}
+                      change={(value) => {
+                        agreed.current = false;
+                        live.warn("");
+                        setRecognition(value);
+                      }}
+                    />
+                    {recognition === "device" &&
+                      button(
+                        [
+                          "Test offline with a WAV file",
+                          "Offline teszt WAV-fájllal",
+                          "Probar sin conexión con WAV",
+                          "Tester hors ligne avec un WAV",
+                        ][ui],
+                        () => void load(true),
+                      )}
+                  </View>
+                )}
                 <View style={s.card}>
                   <Text style={s.heading}>{t[7]}</Text>
                   <ServiceChoice
@@ -1784,7 +1841,8 @@ export default function App() {
                             agreed.current = false;
                             forget();
                           })}
-                        {!!base &&
+                        {recognition !== "device" &&
+                          !!base &&
                           !!token &&
                           button(t[9], () =>
                             ask(
@@ -1875,7 +1933,11 @@ export default function App() {
                           }}
                         />
                       </View>
-                      <Text style={s.sub}>{backgroundInfo[ui]}</Text>
+                      <Text style={s.sub}>
+                        {recognition === "device"
+                          ? localConsent[ui]
+                          : backgroundInfo[ui]}
+                      </Text>
                     </>
                   )}
                   <View style={s.inline}>
@@ -1959,7 +2021,7 @@ export default function App() {
               <View style={s.inline}>
                 <Image source={yak} style={{ width: 40, height: 40 }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.title}>Yakkie 0.2.34</Text>
+                  <Text style={s.title}>Yakkie 0.2.35</Text>
                   <Text style={s.sub}>
                     {
                       [

@@ -1,3 +1,5 @@
+import { localSession, modelError, onDevice, type Mode } from "./deviceSpeech";
+import { recognizer } from "./recognition";
 import { hear, stopHear } from "./Headphones";
 import { TextInput } from "react-native";
 import { UserRoundPen, Check, X as CancelName } from "lucide-react-native";
@@ -36,7 +38,13 @@ import {
   Mic,
   MicOff,
 } from "lucide-react-native";
-import { logLive, sendClip, testConnection, type Line } from "./clip";
+import {
+  logDevice,
+  logLive,
+  sendClip,
+  testConnection,
+  type Line,
+} from "./clip";
 import { copy, mic, codes, languageNames } from "./copy";
 import { cleanTurn } from "./practice";
 import {
@@ -118,6 +126,7 @@ function dispose(part: Part) {
   }
 }
 type Params = {
+  recognition: Mode;
   background: boolean;
 
   ui: number;
@@ -158,6 +167,7 @@ export function useLive(params: Params) {
   >("off");
   const [missed, setMissed] = useState(0);
   const [warning, warn] = useState("");
+  const [local, setLocal] = useState(false);
   const [count, progress] = useState(0);
   const [muted, mute] = useState(false);
   const [health, setHealth] =
@@ -216,22 +226,50 @@ export function useLive(params: Params) {
     mute(false);
     let drain: ReturnType<typeof setTimeout> | undefined;
     let failure: string | undefined;
+    const offline = localSession();
+    let device = params.recognition === "device";
+    setLocal(device);
+    const route = recognizer(
+      params.recognition,
+      (part: Part, signal: AbortSignal) =>
+        sendClip(
+          part.uri,
+          base,
+          token,
+          codes[from],
+          codes[to],
+          signal,
+          certificate,
+          ui === 0 && (from === -1 || from === 0) ? codes[destination] : "",
+          true,
+          replyStyle(),
+        ),
+      async (part: Part, signal: AbortSignal) => {
+        const began = Date.now();
+        try {
+          const lines = await offline.run(
+            part.uri,
+            codes[from],
+            codes[to],
+            signal,
+          );
+          logDevice(lines.length ? "OK" : "NO_AUDIO", Date.now() - began);
+          return lines;
+        } catch {
+          logDevice("ERROR", Date.now() - began);
+          throw Error("Model");
+        }
+      },
+      () => {
+        device = true;
+        setLocal(true);
+      },
+    );
     const queue = liveQueue(
       async (part: Part, signal: AbortSignal) => {
         activity.current.sending = Date.now();
         try {
-          return await sendClip(
-            part.uri,
-            base,
-            token,
-            codes[from],
-            codes[to],
-            signal,
-            certificate,
-            ui === 0 && (from === -1 || from === 0) ? codes[destination] : "",
-            true,
-            replyStyle(),
-          );
+          return await route.run(part, signal);
         } finally {
           if (!closed) activity.current.sending = null;
         }
@@ -243,8 +281,8 @@ export function useLive(params: Params) {
       },
       dispose,
       (_kind: string, code?: string) => {
-        logLive("CONNECTION");
-        stop(false, false, serviceWarning(code, ui));
+        if (!device) logLive("CONNECTION");
+        stop(false, false, device ? modelError[ui] : serviceWarning(code, ui));
       },
       progress,
       (why: string) => {
@@ -291,6 +329,7 @@ export function useLive(params: Params) {
     function finish(reason = failure) {
       if (closed) return;
       closed = true;
+      offline.close();
       clearTimeout(drain);
       app.remove();
       audio.remove();
@@ -329,12 +368,24 @@ export function useLive(params: Params) {
     try {
       await Speech.stop();
       if (closed) return;
-      const result = await testConnection(base, token, certificate);
-      if (result !== "OK") {
+      const result = device
+        ? "OK"
+        : await testConnection(base, token, certificate);
+      if (closed) return;
+      if (result !== "OK" && !route.fallback(result)) {
         stop(false, false, serviceWarning(result, ui));
         return;
       }
       if (closed) return;
+      if (device) {
+        try {
+          await offline.prepare();
+        } catch {
+          stop(false, false, modelError[ui]);
+          return;
+        }
+        if (closed) return;
+      }
       asking = true;
       const granted = await microphonePermission();
       asking = false;
@@ -411,6 +462,7 @@ export function useLive(params: Params) {
     warn,
     count,
     health,
+    onPhone: local,
     missed,
     muted,
     start,
@@ -748,6 +800,19 @@ export function LiveScreen({
             </Pressable>
           )}
         </View>
+        {live.onPhone && ready && (
+          <Text style={{ color: c.muted, fontSize: 12 }}>
+            {onDevice[ui]} · Whisper Base
+            {to !== 0
+              ? [
+                  " · Transcript only",
+                  " · Csak átirat",
+                  " · Solo transcripción",
+                  " · Transcription seule",
+                ][ui]
+              : ""}
+          </Text>
+        )}
         {active &&
           live.health !== "LISTENING" &&
           live.health !== "PROCESSING" && (
@@ -758,7 +823,9 @@ export function LiveScreen({
                 color: live.health === "QUEUED" ? c.muted : "#C58424",
               }}
             >
-              {healthText[live.health][ui]}
+              {live.onPhone && live.health === "SLOW_CLIP"
+                ? healthText.PROCESSING[ui]
+                : healthText[live.health][ui]}
               {live.count > 1 ? " · " + live.count : ""}
             </Text>
           )}
