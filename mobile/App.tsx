@@ -47,7 +47,7 @@ import {
   useAudioRecorder,
 } from "expo-audio";
 import { File, Paths } from "expo-file-system";
-import * as Speech from "expo-speech";
+import * as Speech from "./speech";
 import { AppState } from "react-native";
 import { useEffect, useEffectEvent } from "react";
 import { sendClip, gatewayUrl } from "./clip";
@@ -748,11 +748,7 @@ export default function App() {
   async function play(text: string, language = to, slow = false) {
     try {
       await Speech.stop();
-      Speech.speak(text, {
-        language: ["en-GB", "hu-HU", "es-ES", "fr-FR"][language],
-        rate: slow ? 0.63 : 0.86,
-        onError: () => H(true),
-      });
+      Speech.speak(text, language, slow, ui, undefined, () => H(true));
     } catch {
       H(true);
     }
@@ -1914,7 +1910,7 @@ export default function App() {
               <View style={s.inline}>
                 <Image source={yak} style={{ width: 40, height: 40 }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.title}>Yakkie 0.2.27</Text>
+                  <Text style={s.title}>Yakkie 0.2.28</Text>
                   <Text style={s.sub}>
                     {
                       [

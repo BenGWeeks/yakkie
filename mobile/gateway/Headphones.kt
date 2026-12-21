@@ -24,10 +24,17 @@ class Headphones(private val context: ReactApplicationContext) : ReactContextBas
     private var active: Playback? = null
 
     @ReactMethod
-    fun hear(text: String, language: Int, promise: Promise) {
+    fun hear(text: String, language: Int, promise: Promise) =
+        start(text, language, true, true, promise)
+
+    @ReactMethod
+    fun playLocal(text: String, language: Int, slow: Boolean, promise: Promise) =
+        start(text, language, false, slow, promise)
+
+    private fun start(text: String, language: Int, headset: Boolean, slow: Boolean, promise: Promise) {
         main.post {
             active?.finish("CANCELLED")
-            val session = Playback(promise)
+            val session = Playback(promise, headset, slow)
             active = session
             session.guard { session.begin(text, language) }
         }
@@ -35,15 +42,20 @@ class Headphones(private val context: ReactApplicationContext) : ReactContextBas
 
     @ReactMethod
     fun stopHear() {
+        main.post { active?.takeIf { it.headset }?.finish("CANCELLED") }
+    }
+
+    @ReactMethod
+    fun stopAll() {
         main.post { active?.finish("CANCELLED") }
     }
 
     override fun invalidate() {
-        stopHear()
+        stopAll()
         super.invalidate()
     }
 
-    private inner class Playback(private val promise: Promise) {
+    private inner class Playback(private val promise: Promise, val headset: Boolean, private val slow: Boolean) {
         private var engine: TextToSpeech? = null
         private var file: File? = null
         private var player: MediaPlayer? = null
@@ -73,14 +85,16 @@ class Headphones(private val context: ReactApplicationContext) : ReactContextBas
         }
 
         fun begin(text: String, language: Int) {
-            if (Build.VERSION.SDK_INT < 28) return finish("UNSUPPORTED")
+            if (headset && Build.VERSION.SDK_INT < 28) return finish("UNSUPPORTED")
             val manager = requireNotNull(context.getSystemService(AudioManager::class.java))
-            val device = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
-                it.type in listOf(AudioDeviceInfo.TYPE_WIRED_HEADSET,
-                    AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET,
-                    AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID,
-                    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
-            } ?: return finish("NO_HEADPHONES")
+            val device = if (!headset) null else {
+                manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+                    it.type in listOf(AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                        AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET,
+                        AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID,
+                        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+                } ?: return finish("NO_HEADPHONES")
+            }
             val locale = Locale.forLanguageTag(listOf("en-GB", "hu-HU", "es-ES", "fr-FR")[language])
             main.postDelayed(timeout, 90000)
             engine = TextToSpeech(context) { status ->
@@ -88,25 +102,35 @@ class Headphones(private val context: ReactApplicationContext) : ReactContextBas
                     guard {
                         val tts = requireNotNull(engine)
                         if (status != TextToSpeech.SUCCESS) return@guard finish("NO_VOICE")
-                        val voice = tts.voices.filter {
+                        val voice = tts.voices.orEmpty().filter {
                             !it.isNetworkConnectionRequired && it.locale.language == locale.language &&
                                 TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
                         }.maxByOrNull { it.quality + if (it.locale == locale) 1000 else 0 }
-                        if (voice == null || tts.setVoice(voice) != TextToSpeech.SUCCESS)
+                        if (voice == null || tts.setVoice(voice) != TextToSpeech.SUCCESS ||
+                            tts.voice?.name != voice.name || tts.voice?.locale?.language != locale.language)
                             return@guard finish("NO_VOICE")
-                        tts.setSpeechRate(0.63f)
-                        val output = File.createTempFile("hear", ".wav", context.cacheDir)
-                        file = output
+                        check(tts.setSpeechRate(if (slow) 0.76f else 0.95f) == TextToSpeech.SUCCESS)
                         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                             override fun onStart(id: String) {}
                             override fun onError(id: String) {
                                 main.post { finish("NO_VOICE") }
                             }
                             override fun onDone(id: String) {
-                                main.post { guard { play(output, device) } }
+                                main.post {
+                                    guard {
+                                        if (device == null) finish()
+                                        else play(requireNotNull(file), device)
+                                    }
+                                }
                             }
                         })
-                        check(tts.synthesizeToFile(text, Bundle(), output, "hear") == TextToSpeech.SUCCESS)
+                        if (device == null) {
+                            check(tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "play") == TextToSpeech.SUCCESS)
+                        } else {
+                            val output = File.createTempFile("hear", ".wav", context.cacheDir)
+                            file = output
+                            check(tts.synthesizeToFile(text, Bundle(), output, "hear") == TextToSpeech.SUCCESS)
+                        }
                     }
                 }
             }

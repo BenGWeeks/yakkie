@@ -26,7 +26,7 @@ import {
 } from "lucide-react-native";
 import { setAudioModeAsync, type AudioRecorder } from "expo-audio";
 import { File } from "expo-file-system";
-import * as Speech from "expo-speech";
+import * as Speech from "./speech";
 import { codes, languageNames, mic, copy } from "./copy";
 import { afterAttempt, pauseDetector, browseReply } from "./practice";
 import { gatewayUrl, sendClip } from "./clip";

@@ -93,7 +93,7 @@ Tap the pin beside a translation or **Pin phrase** in Common phrases. English-to
 
 - Open **Phrases** and choose a topic such as **Travel**. With Hungarian to English selected, each card shows Hungarian, a pronunciation guide and the English meaning. Auto uses the most recent supported language heard from others when you open the list. Tap a phrase to hear it. **Pin phrase** brings it back to the conversation. Tap **Conversation** or use Android Back to return.
 - Long-press an empty area of the Android home screen, choose **Widgets** and find **Yakkie**. Drag **Word of the day**, **Lime** or **Paper** onto the screen. Resize using the handles. Tap the language codes to change the pair. Tap the speaker to hear the word.
-- If there is no sound, check media volume and install a Hungarian voice in Android’s text-to-speech settings. The widget requires a local voice.
+- On Android, install the offline voice for the language you want to hear in the system text-to-speech settings. For Hungarian, look for Magyar. Play uses normal media output and Hear uses a headset. If the voice is missing, Yakkie will ask you to install it.
 
 ## If translation fails
 
