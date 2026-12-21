@@ -31,6 +31,20 @@ export default [
     },
   },
   {
+    files: ["mobile/**/*.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            'JSXElement[openingElement.name.name="View"] > JSXExpressionContainer > Literal[value=" "]',
+          message:
+            "Wrap text in Text. Use a layout gap for spacing inside View.",
+        },
+      ],
+    },
+  },
+  {
     files: ["website/**/*.{js,ts,tsx}"],
     languageOptions: { globals: globals.browser },
   },

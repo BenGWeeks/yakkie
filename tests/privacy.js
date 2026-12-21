@@ -16,6 +16,24 @@ const personal =
   /\/(?:home|Users)\/[^/\s]+\/|[a-z]:\\Users\\|[\w.+-]+@[\w-]+\.[a-z]{2,}\b|\b[\w-]+\.(?:lan|internal|local)\b/i;
 const reviewedImages = new Map(
   Object.entries({
+    "docs/screens/suggestions.jpg":
+      "b5d6664cbec29808b97063e8491ab87a3f50c4da8fc40d15d121c1a10b4fbe37",
+    "docs/screens/own.jpg":
+      "aa36e9874734c8b293b07e11a02f0aac07f707b8d2b00f42dbaf971cdd9f6cf5",
+    "docs/screens/offline.jpg":
+      "11a189bfee8342d83ed862bcece48149055a70c454892470ee41d0bc14834ce5",
+    "docs/screens/listening.jpg":
+      "f72858f8492b4112c4f45d0747b50d9e9041ac44fe5efa6cc608d923dde7b1b3",
+    "docs/screens/langs.jpg":
+      "b88246488d8f77de4609b3d81ea5d1ba2a819b3fb15da6292d9e7e5b2682d65c",
+    "docs/screens/landscape.jpg":
+      "9471c321103541396e94f78677c3baf69e0eb4b11a14d2eed95f42e3c06e6887",
+    "docs/screens/hu.jpg":
+      "b1e94bbe948cc01bc80094080c4170c218f2e886bbc4575ed4be4c4cd2c25277",
+    "docs/screens/homehu.jpg":
+      "735d2573c94da6f2fc40c46c283a89098ee8e3d6c576cda9867fbcbad0099724",
+    "docs/screens/drawer.jpg":
+      "0242bce19528503f5a0a98579cc6d23cbc4b3a8a219cde343bf549635d04e40e",
     "docs/screens/oldmenu.jpg":
       "fdf0c218a8602ecf732573096d6da8010810ec21f803b964793670c553b69c06",
     "docs/screens/before.jpg":
