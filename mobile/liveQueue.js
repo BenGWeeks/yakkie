@@ -7,9 +7,11 @@ export function liveQueue(
   fail,
   progress,
   missed = (reason) => void reason,
+  onDevice = () => false,
 ) {
   const waiting = [];
-  let failures = 0;
+  let failures = 0,
+    activeCount = 0;
   let active = null,
     closed = false,
     ending = false;
@@ -18,7 +20,7 @@ export function liveQueue(
     finish = resolve;
   });
   function report() {
-    progress(waiting.length + Number(!!active));
+    progress(waiting.length + activeCount);
   }
   function cancel() {
     closed = true;
@@ -33,10 +35,22 @@ export function liveQueue(
       return;
     }
     const item = waiting.shift();
+    const batch = [item];
+    // Reuse one pair of Whisper passes for up to 18 seconds already waiting.
+    // Never delay the first clip or batch a gateway request.
+    if (onDevice()) {
+      while (
+        batch.length < 3 &&
+        waiting.length &&
+        waiting[0].offset - batch[batch.length - 1].offset <= 7
+      )
+        batch.push(waiting.shift());
+    }
+    activeCount = batch.length;
     active = new AbortController();
     report();
     try {
-      const lines = await send(item, active.signal);
+      const lines = await send(item, active.signal, batch);
       failures = 0;
       if (!closed && lines.length) publish(lines, item.offset);
     } catch (error) {
@@ -59,7 +73,8 @@ export function liveQueue(
         fail("connection", error?.code);
       }
     } finally {
-      dispose(item);
+      batch.forEach(dispose);
+      activeCount = 0;
       active = null;
       report();
       void pump();
@@ -71,7 +86,7 @@ export function liveQueue(
         dispose(item);
         return;
       }
-      if (waiting.length >= 3) {
+      if (waiting.length >= (onDevice() ? 9 : 3)) {
         // Keep the newest speech without interrupting the in-flight request.
         dispose(waiting.shift());
         missed("backlog");
@@ -122,4 +137,42 @@ export function listeningHealth(now, lastFrame, lastClip, sendingSince, count) {
   if (count === 1) return "PROCESSING";
   if (now - lastClip >= 15000) return "NO_SPEECH";
   return "LISTENING";
+}
+
+// LiveAudio.kt emits canonical 16 kHz mono PCM16 WAV. whisper.rn 0.7.4
+// requireAudioBufferArgument calls decodePcm16 on the raw sample bytes.
+export function livePcm(chunks) {
+  if (chunks.length < 1 || chunks.length > 3) throw Error("Invalid batch");
+  let size = 0;
+  for (const bytes of chunks) {
+    const header = new DataView(
+      bytes.buffer,
+      bytes.byteOffset,
+      bytes.byteLength,
+    );
+    if (
+      bytes.length <= 44 ||
+      bytes.length > 192044 ||
+      bytes.length % 2 ||
+      header.getUint32(0) !== 0x52494646 ||
+      header.getUint32(8) !== 0x57415645 ||
+      header.getUint32(12) !== 0x666d7420 ||
+      header.getUint32(16, true) !== 16 ||
+      header.getUint16(20, true) !== 1 ||
+      header.getUint16(22, true) !== 1 ||
+      header.getUint32(24, true) !== 16000 ||
+      header.getUint16(34, true) !== 16 ||
+      header.getUint32(36) !== 0x64617461 ||
+      header.getUint32(40, true) !== bytes.length - 44
+    )
+      throw Error("Invalid live clip");
+    size += bytes.length - 44;
+  }
+  const pcm = new Uint8Array(size);
+  let offset = 0;
+  for (const bytes of chunks) {
+    pcm.set(bytes.subarray(44), offset);
+    offset += bytes.length - 44;
+  }
+  return pcm.buffer;
 }

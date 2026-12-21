@@ -49,6 +49,7 @@ import { copy, mic, codes, languageNames } from "./copy";
 import { cleanTurn } from "./practice";
 import {
   liveQueue,
+  livePcm,
   transcriptMode,
   hasMoreBelow,
   listeningHealth,
@@ -113,7 +114,7 @@ export const liveCopy = [
     "Parlez pour voir les traductions.",
   ],
 ];
-type Part = { uri: string; offset: number };
+type Part = { uri: string; offset: number; group?: string[] };
 type Event = Part & { session: string; kind: string; value: number };
 const native = NativeModules.YakkieGateway;
 export const supportsLive = !!native?.startLive;
@@ -248,7 +249,13 @@ export function useLive(params: Params) {
         const began = Date.now();
         try {
           const lines = await offline.run(
-            part.uri,
+            part.group
+              ? livePcm(
+                  await Promise.all(
+                    part.group.map((uri) => new File(uri).bytes()),
+                  ),
+                )
+              : part.uri,
             codes[from],
             codes[to],
             signal,
@@ -266,10 +273,15 @@ export function useLive(params: Params) {
       },
     );
     const queue = liveQueue(
-      async (part: Part, signal: AbortSignal) => {
+      async (part: Part, signal: AbortSignal, batch: Part[]) => {
         activity.current.sending = Date.now();
         try {
-          return await route.run(part, signal);
+          return await route.run(
+            batch.length > 1
+              ? { ...part, group: batch.map((x) => x.uri) }
+              : part,
+            signal,
+          );
         } finally {
           if (!closed) activity.current.sending = null;
         }
@@ -289,6 +301,7 @@ export function useLive(params: Params) {
         logLive(why === "backlog" ? "BACKLOG" : "UPLOAD_SKIPPED");
         setMissed((n) => n + 1);
       },
+      () => device,
     );
     const audio = DeviceEventEmitter.addListener("YakkieLive", (e: Event) => {
       if (e.session !== session) return;
@@ -350,7 +363,10 @@ export function useLive(params: Params) {
       replyAfter = reply;
       show("finishing");
       if (flush && started)
-        drain = setTimeout(() => stop(false, false, l[10]), 8000);
+        drain = setTimeout(
+          () => stop(false, false, l[10]),
+          device ? 90000 : 8000,
+        );
       if (!flush || !started) {
         queue.cancel();
         if (started)
@@ -824,7 +840,9 @@ export function LiveScreen({
               }}
             >
               {live.onPhone && live.health === "SLOW_CLIP"
-                ? healthText.PROCESSING[ui]
+                ? (live.count > 1 ? healthText.QUEUED : healthText.PROCESSING)[
+                    ui
+                  ]
                 : healthText[live.health][ui]}
               {live.count > 1 ? " · " + live.count : ""}
             </Text>

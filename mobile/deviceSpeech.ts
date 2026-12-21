@@ -63,7 +63,7 @@ export function localSession() {
     }
   }
   async function run(
-    uri: string,
+    uri: string | ArrayBuffer,
     from: string,
     to: string,
     signal: AbortSignal,
@@ -73,13 +73,17 @@ export function localSession() {
       const model = await prepare();
       async function decode(language: string, translate: boolean) {
         if (closed || signal.aborted) throw Error("Cancelled");
-        const job = model.transcribe(uri, {
+        const options = {
           language,
           translate,
           maxThreads: 3,
           temperature: 0,
           temperatureInc: 0,
-        });
+        };
+        const job =
+          typeof uri === "string"
+            ? model.transcribe(uri, options)
+            : model.transcribeData(uri, options);
         const cancel = () => void job.stop().catch(() => {});
         signal.addEventListener("abort", cancel);
         try {
