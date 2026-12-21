@@ -131,7 +131,15 @@ export default function App() {
   const landscape = width > height;
   const split = landscape && width >= 600;
   const agreed = useRef(false);
-  const [background, setBackground] = useState(false);
+  const [background, setBackground] = useState(() => {
+    if (!supportsLive || Platform.OS !== "android") return false;
+    try {
+      const file = new File(Paths.document, "background-listening.txt");
+      return file.exists && file.textSync() === "enabled";
+    } catch {
+      return false;
+    }
+  });
   const backgroundTitle = [
     "Keep listening in other apps",
     "Hallgatás más alkalmazásokban",
@@ -1800,7 +1808,24 @@ export default function App() {
                                 return;
                               }
                             }
-                            if (value) agreed.current = false;
+                            try {
+                              new File(
+                                Paths.document,
+                                "background-listening.txt",
+                              ).write(value ? "enabled" : "disabled");
+                            } catch {
+                              ask(
+                                backgroundTitle[ui],
+                                [
+                                  "Couldn’t save this setting. Try again.",
+                                  "Nem sikerült menteni. Próbáld újra.",
+                                  "No se pudo guardar. Inténtalo de nuevo.",
+                                  "Échec de l’enregistrement. Réessayez.",
+                                ][ui],
+                              );
+                              return;
+                            }
+                            agreed.current = false;
                             setBackground(value);
                           }}
                         />

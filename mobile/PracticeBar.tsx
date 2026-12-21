@@ -149,7 +149,7 @@ export function PracticeBar({
   );
   useEffect(() => () => stopHear(), []);
   const [message, note] = useState("");
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const wide = width > height && width >= 515;
   const p = prompts[ui],
     m = mic[ui],
@@ -331,6 +331,19 @@ export function PracticeBar({
     options.findIndex((o) => o.text === reply.text),
   );
   const page = Math.floor(selected / 2) * 2;
+  const choices = options.slice(page, page + 2);
+  const showChoices = idle && !hiddenControls && choices.length > 0;
+  const stacked =
+    wide ||
+    choices.some(
+      (o) => (o.meaning?.length ?? 0) * fontScale > (width - 82) / 9,
+    );
+  const showingMeaning =
+    showChoices &&
+    choices.some(
+      (o) =>
+        o.text === reply.text && !!o.meaning && o.meaning === reply.meaning,
+    );
   function choose(option: Reply, learn: boolean) {
     stopHear();
     void Speech.stop();
@@ -620,38 +633,42 @@ export function PracticeBar({
       }}
     >
       {!wide && header}
-      <View style={wide ? { flex: 1, gap: 3 } : { gap: 3 }}>
-        {!reply.own && (
-          <Text
-            numberOfLines={1}
-            style={{ color: c.muted, fontSize: 12, fontWeight: "600" }}
-          >
-            {reply.question || languageNames[ui][reply.language]}
-          </Text>
-        )}
-        <ScrollView
-          key={reply.language + reply.text}
-          contentContainerStyle={{ gap: 2 }}
-          style={{
-            maxHeight: wide
-              ? Math.min(100, height * 0.23)
-              : Math.min(116, height * 0.18),
-          }}
-        >
+      <ScrollView
+        key={reply.language + reply.text}
+        contentContainerStyle={{
+          gap: wide ? 10 : 5,
+          flexDirection: wide ? "row" : "column",
+        }}
+        style={{
+          flexGrow: 0,
+          ...(wide ? { flex: 1 } : {}),
+          maxHeight: wide ? height * 0.35 : height * 0.34,
+        }}
+      >
+        <View style={wide ? { flex: 1, gap: 2 } : { gap: 2 }}>
+          {!reply.own && (
+            <Text
+              numberOfLines={1}
+              style={{ color: c.muted, fontSize: 12, fontWeight: "600" }}
+            >
+              {reply.question || languageNames[ui][reply.language]}
+            </Text>
+          )}
           <Text
             accessibilityLiveRegion="polite"
             style={{
               color: c.green,
-              fontSize: reply.own && !wide ? 24 : 20,
+              fontSize:
+                reply.text.length > 32 ? 18 : reply.own && !wide ? 24 : 20,
               fontWeight: "700",
             }}
           >
             {reply.text}
           </Text>
           {reply.hint && (
-            <Text style={{ color: c.ink, fontSize: 16 }}>{reply.hint}</Text>
+            <Text style={{ color: c.ink, fontSize: 15 }}>{reply.hint}</Text>
           )}
-          {reply.meaning && (
+          {!showingMeaning && reply.meaning && (
             <Text style={{ color: c.muted, fontSize: 15 }}>
               {reply.meaning}
             </Text>
@@ -661,46 +678,47 @@ export function PracticeBar({
               {message}
             </Text>
           )}
-        </ScrollView>
-      </View>
-      {idle && !hiddenControls && reply.options && (
-        <View
-          style={{
-            flexDirection: wide ? "column" : "row",
-            gap: 6,
-            ...(wide ? { width: "27%" } : { marginTop: 6 }),
-          }}
-        >
-          {options.slice(page, page + 2).map((option, index) => (
-            <Pressable
-              key={option.text}
-              accessibilityRole="button"
-              accessibilityState={{ selected: reply.text === option.text }}
-              onPress={() => choose(option, true)}
-              style={{
-                ...(wide ? {} : { flex: 1 }),
-                paddingVertical: 5,
-                justifyContent: "center",
-                minHeight: 44,
-                paddingHorizontal: 10,
-                borderRadius: 12,
-                backgroundColor: c.raised,
-                borderWidth: 1,
-                borderColor: reply.text === option.text ? c.green : c.line,
-              }}
-            >
-              <Text
-                numberOfLines={2}
+        </View>
+        {showChoices && (
+          <View
+            style={{
+              flexDirection: stacked ? "column" : "row",
+              gap: 6,
+              ...(wide ? { width: "43%" } : {}),
+            }}
+          >
+            {choices.map((option, index) => (
+              <Pressable
+                key={option.text}
+                accessibilityRole="button"
+                accessibilityState={{ selected: reply.text === option.text }}
+                onPress={() => choose(option, true)}
                 style={{
-                  color: reply.text === option.text ? c.green : c.ink,
+                  ...(stacked ? {} : { flex: 1 }),
+                  paddingVertical: 5,
+                  justifyContent: "center",
+                  minHeight: 44,
+                  paddingHorizontal: 10,
+                  borderRadius: 12,
+                  backgroundColor: c.raised,
+                  borderWidth: 1,
+                  borderColor: reply.text === option.text ? c.green : c.line,
                 }}
               >
-                {page + index + 1} · {option.meaning}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
+                <Text
+                  style={{
+                    fontSize: 14,
+                    fontWeight: reply.text === option.text ? "600" : "400",
+                    color: reply.text === option.text ? c.green : c.ink,
+                  }}
+                >
+                  {page + index + 1} · {option.meaning}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+      </ScrollView>
       {wide ? (
         <View style={{ width: queue.length > 1 ? "39%" : "33%", gap: 4 }}>
           {header}
