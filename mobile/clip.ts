@@ -285,3 +285,8 @@ export async function translateText(
     throw Error("Invalid translation");
   return lines[0].translation.trim();
 }
+
+export function logDevice(result: "OK" | "NO_AUDIO" | "ERROR", ms: number) {
+  events = [...events.slice(-5), "DEVICE · " + result + " · " + ms + "ms"];
+  listeners.forEach((f) => f());
+}
