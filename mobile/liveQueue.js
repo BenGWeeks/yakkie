@@ -96,6 +96,9 @@ export function followTranscript(following, dragStart, offset, distance) {
   return following;
 }
 
-export function hasMoreBelow(height, viewport, offset) {
-  return viewport > 0 && height - viewport - Math.max(0, offset) > 2;
+export function hasMoreBelow(height, viewport, offset, bottomSpace = 0) {
+  // Layout sizes include the space after the last card. Allow for rounding.
+  return (
+    viewport > 0 && height - bottomSpace - viewport - Math.max(0, offset) > 2
+  );
 }

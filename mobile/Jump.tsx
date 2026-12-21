@@ -9,7 +9,7 @@ import { ArrowDown } from "lucide-react-native";
 import type { Palette } from "./appearance";
 import { hasMoreBelow } from "./liveQueue";
 
-export function useScrollGap() {
+export function useScrollGap(bottomSpace: number) {
   const measurements = useRef({ height: 0, viewport: 0, offset: 0 });
   const [below, setBelow] = useState(false);
   function update(change: Partial<typeof measurements.current>) {
@@ -17,21 +17,26 @@ export function useScrollGap() {
       measurements.current,
       change,
     );
-    setBelow(hasMoreBelow(height, viewport, offset));
+    setBelow(hasMoreBelow(height, viewport, offset, bottomSpace));
   }
+  const onScroll = ({
+    nativeEvent: e,
+  }: NativeSyntheticEvent<NativeScrollEvent>) =>
+    update({
+      offset: e.contentOffset.y,
+      height: e.contentSize.height,
+      viewport: e.layoutMeasurement.height,
+    });
   return {
     below,
     events: {
-      scrollEventThrottle: 32,
+      scrollEventThrottle: 16,
       onLayout: (e: LayoutChangeEvent) =>
         update({ viewport: e.nativeEvent.layout.height }),
       onContentSizeChange: (_: number, height: number) => update({ height }),
-      onScroll: ({ nativeEvent: e }: NativeSyntheticEvent<NativeScrollEvent>) =>
-        update({
-          offset: e.contentOffset.y,
-          height: e.contentSize.height,
-          viewport: e.layoutMeasurement.height,
-        }),
+      onScroll,
+      onScrollEndDrag: onScroll,
+      onMomentumScrollEnd: onScroll,
     },
   };
 }
