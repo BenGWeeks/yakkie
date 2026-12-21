@@ -1,3 +1,4 @@
+import { stats, summary } from "./speechStats";
 import { Fold } from "./ServiceChoice";
 import { serviceWarning } from "./serviceStatus";
 import { useState, useSyncExternalStore } from "react";
@@ -62,9 +63,11 @@ export function Diagnostics({
   const logs = useSyncExternalStore(subscribe, history);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
+  const metrics = useSyncExternalStore(stats.subscribe, stats.snapshot);
   const report = [
-    "Yakkie 0.2.36",
+    "Yakkie 0.2.37",
     Platform.OS + " " + Platform.Version,
+    ...Object.entries(metrics).map(([key, row]) => summary(key, row, ui)),
     ...logs,
   ].join("\n");
   async function run() {
@@ -110,7 +113,7 @@ export function Diagnostics({
           {status === "OK" ? l[4] : serviceWarning(status, ui)}
         </Text>
       )}
-      {!!logs.length && (
+      {(!!logs.length || Object.keys(metrics).length > 0) && (
         <Fold section="logs" colors={c} ui={ui}>
           <Text selectable style={{ color: c.ink, fontSize: 13 }}>
             {report}
@@ -119,6 +122,7 @@ export function Diagnostics({
             void Share.share({ message: report }).catch(() => {});
           })}
           {action(Trash2, l[2], () => {
+            stats.clear();
             clearHistory();
             setStatus("");
           })}

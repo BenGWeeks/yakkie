@@ -5,12 +5,12 @@
 Install the Android preview and stop listening before changing **Settings → Live speech recognition**. Your choice is saved separately from your gateway and language settings.
 
 - **Gateway** is the default. It sends clips to your server for recognition, speaker labels and translation.
-- **On device** keeps live audio and transcripts on this phone. Tap **Download Whisper Base** once to fetch the multilingual model from Hugging Face (about 60 MB). Yakkie verifies the model before use. Select **On device** and choose Hungarian → English for a first test. No gateway or VPN is required for live recognition. Local translation into English is experimental and can be seriously wrong. Other targets show the source transcript only. This mode has no speaker identification or server-generated replies. Custom replies and practice checks are separate actions which still use your server.
+- **On device** keeps live audio and transcripts on this phone. Tap **Download** beside Whisper Tiny (32 MB), Base (60 MB) or Small (190 MB). Each download comes from Hugging Face and selects that model for your next local session. Yakkie verifies the model before use. Select **On device** and choose Hungarian → English for a first test. No gateway or VPN is required for live recognition. Local translation into English is experimental and can be seriously wrong. Other targets show the source transcript only. This mode has no speaker identification or server-generated replies. Custom replies and practice checks are separate actions which still use your server.
 - **Auto** requires a paired gateway and the downloaded model. It sends audio to the gateway first. On connection failure or temporary service errors it switches to the phone for the rest of the session. A failed request may already have delivered audio. Stop and start again to retry the gateway. Certificate and authentication failures remain visible.
 
 To compare the same short sample, choose a mono 16 kHz PCM WAV with everyone's permission. In **On device** tap **Test offline with a WAV file**. Then switch to **Gateway** and use **Select WAV** if you want to send that file to your gateway. Compare the original wording before judging the translation. Diagnostics shows **DEVICE** or **CLIP** with elapsed milliseconds. Phone timing can include loading the model and a second pass for English translation.
 
-The Android preview uses [whisper.rn](https://github.com/mybigday/whisper.rn) and the [quantized multilingual Whisper Base model](https://huggingface.co/ggerganov/whisper.cpp/blob/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin).
+The Android preview uses [whisper.rn](https://github.com/mybigday/whisper.rn) and the [quantized multilingual Whisper models](https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1).
 
 ## Install and connect to a private gateway
 
@@ -118,3 +118,11 @@ Under **Your services**, choose **Test connection**. Expand **Diagnostics** and 
 - **HTTP_502** during a clip indicates that the gateway could not process it.
 
 Check that the gateway is still running, your WireGuard tunnel is active and microphone access is allowed. Reopen **Your services** and paste the complete setup line again if either field is empty. From 0.2.8, the private gateway, token and certificate are saved together in secure device storage. After upgrading from an older version, paste the setup line once and check for **Saved securely on this device**. Choose **Forget connection** to erase it. The built-in example works without a connection, so test with a new recording.
+
+## Compare live recognition on your phone
+
+1. Use the same short, non-sensitive speech sample for each run. Keep distance, volume and languages consistent. Choose **On device**, select an installed model, then start listening. For a gateway comparison, select **Gateway** only if you want to send the audio to your server.
+2. Press **Stop** and let processing finish. Repeat with the next model. Open **Settings → Diagnostics** before closing Yakkie. The latest run per engine stays in memory. **Clear logs** removes the results.
+3. Compare the words and translations against the original. For battery comparisons, use longer runs with the same screen brightness and note the battery change separately.
+
+Mean delay runs from delivery of a complete clip to its processing result, including time in the queue. Peak queue measures seconds of waiting audio. Missed clips counts queue overflow and skipped transient uploads. It cannot detect speech the microphone or speech detector missed. Processing / audio below 1× means processing took less time than the submitted audio lasted. An Auto switch may include the failed gateway wait in the first local result. Use explicit modes for comparisons.

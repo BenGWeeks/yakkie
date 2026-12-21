@@ -38,13 +38,29 @@ export const localConsent = [
   "Pide permiso a todos. El audio en directo se queda en el teléfono, también en segundo plano.",
   "Demandez l’accord de tous. L’audio en direct reste sur ce téléphone, même en arrière-plan.",
 ];
+export const models = ["Tiny", "Base", "Small"] as const;
+export type Model = (typeof models)[number];
+const choice = () => new File(Paths.document, "speech-model.txt");
+export function readModel(): Model {
+  try {
+    const key = choice().textSync();
+    if (key === "Tiny" || key === "Small") return key;
+  } catch {
+    /* First run */
+  }
+  return "Base";
+}
+export function saveModel(model: Model) {
+  choice().write(model);
+}
 export function localSession() {
+  const modelName = readModel();
   let context: WhisperContext | undefined;
   let closed = false;
   let busy = false;
   async function prepare() {
     if (context) return context;
-    const path = await engine.modelPath();
+    const path = await engine.modelPath(modelName);
     if (!path || closed) throw Error("Model");
     const { initWhisper } = await import("whisper.rn/index");
     const next = await initWhisper({ filePath: path, useGpu: false });
@@ -112,5 +128,5 @@ export function localSession() {
       if (closed) close();
     }
   }
-  return { prepare, run, close };
+  return { prepare, run, close, modelName };
 }

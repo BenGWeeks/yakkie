@@ -20,7 +20,10 @@ export function liveQueue(
     finish = resolve;
   });
   function report() {
-    progress(waiting.length + activeCount);
+    progress(
+      waiting.length + activeCount,
+      waiting.reduce((sum, item) => sum + (item.durationMs ?? 0), 0),
+    );
   }
   function cancel() {
     closed = true;

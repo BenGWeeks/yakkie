@@ -29,15 +29,25 @@ class GatewayModule(private val context: ReactApplicationContext) : ReactContext
 
     private val live = LiveAudio(context)
     // App-private, excluded from Android backup. Only an explicit download can use the network.
-    private val model get() = File(context.noBackupFilesDir, "ggml-base-q5_1.bin")
-    private val modelBytes = 59707625L
+    private data class Model(val name: String,val bytes:Long,val hash:String)
+    private val models = mapOf(
+        "Tiny" to Model("ggml-tiny-q5_1.bin",32152673L,"818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7"),
+        "Base" to Model("ggml-base-q5_1.bin",59707625L,"422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"),
+        "Small" to Model("ggml-small-q5_1.bin",190085487L,"ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb")
+    )
     private val downloading = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    @ReactMethod fun modelPath(promise: Promise) {
+    @ReactMethod fun modelPath(key:String,promise: Promise) {
+        val spec = models[key] ?: return promise.resolve(null)
+        val model = File(context.noBackupFilesDir,spec.name)
+        val modelBytes = spec.bytes
         promise.resolve(if (model.length() == modelBytes) model.absolutePath else null)
     }
 
-    @ReactMethod fun downloadModel(promise: Promise) {
+    @ReactMethod fun downloadModel(key:String,promise: Promise) {
+        val spec = models[key] ?: return promise.reject("MODEL","Unknown model")
+        val model = File(context.noBackupFilesDir,spec.name)
+        val modelBytes = spec.bytes
         if (!downloading.compareAndSet(false, true)) {
             promise.reject("BUSY", "Download in progress")
             return
@@ -45,10 +55,10 @@ class GatewayModule(private val context: ReactApplicationContext) : ReactContext
         Thread({
             val temp = File(context.noBackupFilesDir, "whisper.partial")
             try {
-                val request = Request.Builder().url("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin").build()
+                val request = Request.Builder().url("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/${spec.name}").build()
                 val digest = java.security.MessageDigest.getInstance("SHA-256")
                 val client = OkHttpClient.Builder().followSslRedirects(false)
-                    .callTimeout(5, TimeUnit.MINUTES).build()
+                    .callTimeout(20, TimeUnit.MINUTES).build()
                 client.newCall(request).execute().use { response ->
                     check(response.code == 200)
                     requireNotNull(response.body).byteStream().use { input ->
@@ -67,8 +77,7 @@ class GatewayModule(private val context: ReactApplicationContext) : ReactContext
                         }
                     }
                 }
-                check(digest.digest().joinToString("") { "%02x".format(it) } ==
-                    "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898")
+                check(digest.digest().joinToString("") { "%02x".format(it) } == spec.hash)
                 check(temp.renameTo(model))
                 promise.resolve(model.absolutePath)
             } catch (_: Exception) {

@@ -7,7 +7,16 @@ import {
   ArrowRightLeft,
 } from "lucide-react-native";
 import type { Palette } from "./appearance";
-import { engine, onDevice, saveMode, type Mode } from "./deviceSpeech";
+import {
+  engine,
+  models,
+  readModel,
+  saveModel,
+  type Model,
+  onDevice,
+  saveMode,
+  type Mode,
+} from "./deviceSpeech";
 
 export function RecognitionSettings({
   ui,
@@ -20,25 +29,38 @@ export function RecognitionSettings({
   mode: Mode;
   change: (m: Mode) => void;
 }) {
-  const [installed, ready] = useState(false);
-  const [busy, loading] = useState(false);
+  const [selectedModel, selectModel] = useState(readModel);
+  const [available, setAvailable] = useState<Model[]>([]);
+  const installed = available.includes(selectedModel);
+  const [pending, setPending] = useState<Model | null>(null);
   const [error, fail] = useState(false);
   useEffect(() => {
-    void engine
-      .modelPath()
-      .then((path: string | null) => ready(!!path))
-      .catch(() => fail(true));
+    for (const key of models)
+      void engine
+        .modelPath(key)
+        .then((path: string | null) => {
+          if (path)
+            setAvailable((list) =>
+              list.includes(key) ? list : [...list, key],
+            );
+        })
+        .catch(() => fail(true));
   }, []);
-  async function download() {
-    loading(true);
+  async function choose(key: Model) {
+    if (pending) return;
     fail(false);
     try {
-      await engine.downloadModel();
-      ready(true);
+      if (!available.includes(key)) {
+        setPending(key);
+        await engine.downloadModel(key);
+        setAvailable((list) => [...list, key]);
+      }
+      saveModel(key);
+      selectModel(key);
     } catch {
       fail(true);
     } finally {
-      loading(false);
+      setPending(null);
     }
   }
   const buttons = [
@@ -107,41 +129,52 @@ export function RecognitionSettings({
           ][ui]
         }
       </Text>
-      {installed ? (
-        <Text style={{ color: c.green }}>
-          Whisper Base ·{" "}
-          {["Installed", "Telepítve", "Instalado", "Installé"][ui]}
-        </Text>
-      ) : (
-        <Pressable
-          disabled={busy}
-          accessibilityRole="button"
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            minHeight: 46,
-          }}
-          onPress={() => void download()}
-        >
-          {busy ? (
-            <ActivityIndicator color={c.green} />
-          ) : (
-            <Download size={18} color={c.green} />
-          )}
-          <Text style={{ color: c.green, flex: 1 }}>
-            {busy
-              ? [
-                  "Downloading…",
-                  "Letöltés…",
-                  "Descargando…",
-                  "Téléchargement…",
-                ][ui]
-              : ["Download", "Letöltés", "Descargar", "Télécharger"][ui]}{" "}
-            Whisper Base · 60 MB · Hugging Face
-          </Text>
-        </Pressable>
-      )}
+      <Text style={{ color: c.muted }}>
+        {
+          [
+            "Choose a model for your next session. Downloads from Hugging Face.",
+            "Válassz modellt a következő alkalomra. Letöltés a Hugging Face oldaláról.",
+            "Elige un modelo para la próxima sesión. Descargas de Hugging Face.",
+            "Choisissez un modèle pour la prochaine session. Téléchargements depuis Hugging Face.",
+          ][ui]
+        }
+      </Text>
+      {models.map((key) => {
+        const local = available.includes(key);
+        const active = local && selectedModel === key;
+        const label = active
+          ? ["Selected", "Kiválasztva", "Seleccionado", "Sélectionné"]
+          : local
+            ? ["Select", "Kiválasztás", "Elegir", "Choisir"]
+            : ["Download", "Letöltés", "Descargar", "Télécharger"];
+        return (
+          <Pressable
+            key={key}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active, disabled: !!pending }}
+            disabled={!!pending}
+            onPress={() => void choose(key)}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              minHeight: 46,
+            }}
+          >
+            <Text style={{ color: c.ink, flex: 1 }}>
+              Whisper {key} · {{ Tiny: 32, Base: 60, Small: 190 }[key]} MB
+            </Text>
+            {pending === key ? (
+              <ActivityIndicator color={c.green} />
+            ) : (
+              <>
+                {!local && <Download size={18} color={c.green} />}
+                <Text style={{ color: c.green }}>{label[ui]}</Text>
+              </>
+            )}
+          </Pressable>
+        );
+      })}
       {error && (
         <Text accessibilityRole="alert" style={{ color: c.danger }}>
           {
