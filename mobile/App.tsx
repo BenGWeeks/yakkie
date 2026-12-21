@@ -1,3 +1,6 @@
+import Home from "./Home";
+import Warning from "./Warning";
+import { Modal, PanResponder } from "react-native";
 import { serviceWarning } from "./serviceStatus";
 import { hear, heard } from "./heard";
 import { Drawer, MenuButton, Learn, type Tab } from "./Navigation";
@@ -66,10 +69,9 @@ import {
   Sun,
   Moon,
   ChevronDown,
-  ChevronUp,
+  ArrowLeftRight,
   Volume2,
   Mic,
-  TriangleAlert,
   X,
   AudioLines,
   UserRoundPen,
@@ -149,7 +151,8 @@ export default function App() {
       }
     }),
     [to, T] = useState(() => readLanguage("target")),
-    [tab, selectTab] = useState<Tab>("live");
+    [tab, selectTab] = useState<Tab>("home");
+  const [practising, block] = useState(false);
   const settings = tab === "settings";
   const [drawer, showDrawer] = useState(false);
   const [focus, setFocus] = useState<{ word: string; lang: number }>();
@@ -163,13 +166,14 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (tab === "live") return;
+    if (tab === "home" || (tab === "live" && (inlineReply || practising)))
+      return;
     const listener = BackHandler.addEventListener("hardwareBackPress", () => {
-      selectTab("live");
+      selectTab(tab === "live" ? "home" : "live");
       return true;
     });
     return () => listener.remove();
-  }, [tab]);
+  }, [tab, inlineReply, practising]);
   const [lines, L] = useState<Line[]>([]),
     [sample, D] = useState(false);
   const [names, N] = useState<Record<number, string>>({}),
@@ -182,15 +186,12 @@ export default function App() {
   const [dismissals] = useState(dismissalHistory);
   const [collapsed, setCollapsed] = useState(false);
   const [queue, changeQueue] = useState<Reply[]>([]);
-  const [practising, block] = useState(false);
-  const history = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
   const gap = useScrollGap();
-  const outer = useRef<React.ComponentRef<typeof ScrollView>>(null),
-    controls = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const outer = useRef<React.ComponentRef<typeof ScrollView>>(null);
   function configure() {
     selectTab("settings");
     outer.current?.scrollTo({ y: 0 });
-    controls.current?.scrollTo({ y: 0 });
   }
   const p = prompts[ui];
   function pin(
@@ -488,6 +489,7 @@ export default function App() {
         if (text)
           changeQueue((q) => {
             const item = {
+              own: true,
               text,
               language: destination,
               hint:
@@ -671,6 +673,7 @@ export default function App() {
               .join(" ");
             if (!text) throw Error("Empty reply");
             const item = {
+              own: true,
               text,
               language: destination,
               meaning: next.map((l) => l.text).join(" "),
@@ -862,55 +865,163 @@ export default function App() {
       </Pressable>
     );
   }
+  const edge = PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (e, g) =>
+      !practising &&
+      !recording &&
+      !busy &&
+      !inlineReply &&
+      e.nativeEvent.pageX - g.dx < 28 &&
+      g.dx > 16 &&
+      g.dx > Math.abs(g.dy) * 2,
+    onPanResponderRelease: (_, g) => {
+      if (g.dx > 38) openMenu();
+    },
+  });
+  const chooseLanguages = () => {
+    pick(null);
+    setExpandedLanguages(true);
+  };
+  function changeLanguages(source: number, target: number) {
+    F(source);
+    T(target);
+    saveLanguage("target", target);
+    try {
+      new File(Paths.document, "spoken-language.txt").write(
+        codes[source] || "auto",
+      );
+    } catch {
+      /*session only*/
+    }
+    if (source !== from || target !== to) {
+      changeQueue((q) => q.filter((r) => r.pinned));
+      if (sample) L(demo(source < 0 ? 1 : source));
+    }
+    pick(null);
+  }
+  const pair = phrasePair(
+    from,
+    to,
+    heard()
+      .entries.slice()
+      .reverse()
+      .find((e) => e[1] !== to)?.[1] ?? destination,
+    lines,
+    codes,
+  );
+  const idle =
+    live.state === "off" &&
+    !inlineReply &&
+    !replyAfter &&
+    !practising &&
+    !recording &&
+    !busy;
+  const languagesLabel =
+    t[11] +
+    " " +
+    (languages[from] || t[12]) +
+    ", " +
+    t[13] +
+    " " +
+    languages[to];
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
+      <SafeAreaView
+        {...edge.panHandlers}
+        style={{ flex: 1, backgroundColor: c.bg }}
+      >
         <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
-        {tab === "live" &&
-          live.state === "off" &&
-          !inlineReply &&
-          !replyAfter &&
-          !practising &&
-          !recording &&
-          !busy && (
+        {tab === "home" && (
+          <Home
+            ui={ui}
+            colors={c}
+            {...pair}
+            source={from}
+            active={live.state !== "off"}
+            menu={openMenu}
+            go={(next) => {
+              setFocus(undefined);
+              selectTab(next);
+            }}
+            play={live.state === "off" ? play : live.play}
+            languages={chooseLanguages}
+            start={() => {
+              selectTab("live");
+              if (live.state === "off" && base.trim() && token.trim()) listen();
+            }}
+          />
+        )}
+        {tab === "live" && idle && (
+          <>
             <View
               style={[
                 s.inline,
-                { paddingHorizontal: 10, minHeight: split ? 46 : 58 },
+                { paddingHorizontal: 12, minHeight: split ? 46 : 56 },
               ]}
             >
               <MenuButton ui={ui} colors={c} open={openMenu} />
-              <Image
-                source={yak}
-                resizeMode="contain"
-                style={{ height: 34, width: 34 }}
-              />
               <Text
-                style={{
-                  flex: 1,
-                  fontSize: 24,
-                  fontWeight: "800",
-                  letterSpacing: -1,
-                  color: c.ink,
-                }}
+                style={[s.heading, { flex: 1 }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
               >
-                Yakkie
+                {t[0]}
               </Text>
+              {!!lines.length && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={p[4]}
+                  style={s.icon}
+                  onPress={clearConversation}
+                >
+                  <Trash2 color={c.muted} size={19} />
+                </Pressable>
+              )}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={modeLabel[ui]}
-                onPress={toggle}
+                accessibilityLabel={languagesLabel}
+                onPress={chooseLanguages}
                 style={s.icon}
               >
-                {dark ? (
-                  <Sun color={c.ink} size={21} />
-                ) : (
-                  <Moon color={c.ink} size={21} />
-                )}
+                <Languages size={21} color={c.ink} />
               </Pressable>
             </View>
-          )}
-        {tab !== "live" && (
+            <View
+              style={[
+                s.inline,
+                {
+                  paddingHorizontal: 16,
+                  paddingBottom: 6,
+                  borderBottomWidth: 1,
+                  borderColor: c.line,
+                },
+              ]}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={languagesLabel}
+                onPress={chooseLanguages}
+                style={[s.inline, { flex: 1, minHeight: 44 }]}
+              >
+                <LanguagePair
+                  from={codes[from]?.toUpperCase() || t[12]}
+                  to={codes[to].toUpperCase()}
+                  color={c.muted}
+                />
+                <ChevronDown size={15} color={c.muted} />
+              </Pressable>
+              {sample && <Text style={s.badge}>{t[6]}</Text>}
+              {!live.warning &&
+                button(
+                  supportsLive ? liveCopy[ui][0] : m[2],
+                  listen,
+                  true,
+                  Mic,
+                )}
+            </View>
+          </>
+        )}
+        {tab !== "home" && tab !== "live" && (
           <View
             style={[
               s.inline,
@@ -927,9 +1038,7 @@ export default function App() {
               onPress={() => selectTab("live")}
             >
               <ArrowLeft size={20} color={c.green} />
-              <Text style={{ color: c.green, fontWeight: "700" }}>
-                {["Live", "Élő", "En vivo", "En direct"][ui]}
-              </Text>
+              <Text style={{ color: c.green, fontWeight: "700" }}>{t[0]}</Text>
             </Pressable>
             <MenuButton ui={ui} colors={c} open={openMenu} />
           </View>
@@ -941,71 +1050,24 @@ export default function App() {
             tab === "live" ? "auto" : "no-hide-descendants"
           }
         >
-          {!!live.warning &&
-            live.state === "off" &&
-            !inlineReply &&
-            !recording &&
-            !busy &&
-            !practising && (
-              <View
-                style={[
-                  s.inline,
-                  {
-                    paddingHorizontal: 14,
-                    paddingVertical: 6,
-                    backgroundColor: c.surface,
-                    borderLeftWidth: 3,
-                    borderLeftColor: c.danger,
-                  },
-                ]}
-              >
-                <TriangleAlert color={c.danger} size={20} />
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={configure}
-                  style={{
-                    flex: 1,
-                    minHeight: 44,
-                    justifyContent: "center",
-                    gap: 3,
-                  }}
-                >
-                  <Text
-                    accessibilityLiveRegion="polite"
-                    style={{ color: c.ink, fontWeight: "600" }}
-                  >
-                    {live.warning}
-                  </Text>
-                  <Text style={{ color: c.green, fontWeight: "700" }}>
-                    {
-                      [
-                        "Open settings",
-                        "Beállítások",
-                        "Abrir ajustes",
-                        "Ouvrir les réglages",
-                      ][ui]
-                    }
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    [
-                      "Dismiss warning",
-                      "Figyelmeztetés bezárása",
-                      "Cerrar aviso",
-                      "Fermer l’avertissement",
-                    ][ui]
-                  }
-                  onPress={() => live.warn("")}
-                  style={s.icon}
-                >
-                  <X color={c.muted} size={18} />
-                </Pressable>
-              </View>
-            )}
+          {tab === "live" && idle && !!live.warning && (
+            <Warning
+              colors={c}
+              ui={ui}
+              message={live.warning}
+              close={() => live.warn("")}
+              settings={configure}
+              retry={listen}
+              base={base}
+              token={token}
+              certificate={certificate}
+              dark={dark}
+            />
+          )}
           {live.state !== "off" || inlineReply || replyAfter ? (
             <LiveScreen
+              recorder={recorder}
+              onLanguages={chooseLanguages}
               openMenu={openMenu}
               learn={learnWord}
               label={label}
@@ -1024,7 +1086,7 @@ export default function App() {
           ) : (
             <View style={{ flex: 1 }}>
               <ScrollView
-                {...(!split ? gap.events : {})}
+                {...gap.events}
                 ref={outer}
                 pointerEvents={practising ? "none" : "auto"}
                 accessibilityElementsHidden={practising}
@@ -1040,14 +1102,14 @@ export default function App() {
                         ? "columns"
                         : "conversation"
                 }
-                scrollEnabled={!split || recording || busy}
+
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{
                   paddingHorizontal: landscape ? 12 : 16,
                   paddingTop: landscape ? 0 : 8,
                   paddingBottom: landscape ? 6 : 40,
                   gap: landscape ? 6 : 12,
-                  ...(split && !recording && !busy ? { flex: 1 } : {}),
+
                   width: "100%",
                   maxWidth: split ? 1180 : 740,
                   alignSelf: "center",
@@ -1085,369 +1147,198 @@ export default function App() {
                     {button(t[19], reset)}
                   </View>
                 ) : (
-                  <View
-                    style={
-                      split
-                        ? { flex: 1, flexDirection: "row", gap: 14 }
-                        : { gap: 14 }
-                    }
-                  >
-                    <ScrollView
-                      ref={controls}
-                      scrollEnabled={split}
-                      style={
-                        split
-                          ? { width: "44%", maxWidth: 430, flexGrow: 0 }
-                          : { flexGrow: 0 }
-                      }
-                      keyboardShouldPersistTaps="handled"
-                      contentContainerStyle={{ gap: split ? 8 : 12 }}
-                      automaticallyAdjustKeyboardInsets
-                    >
-                      <View style={[s.card, { paddingVertical: 8, gap: 6 }]}>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            t[11] +
-                            " " +
-                            (languages[from] || t[12]) +
-                            ", " +
-                            t[13] +
-                            " " +
-                            languages[to]
-                          }
-                          accessibilityState={{ expanded: expandedLanguages }}
-                          onPress={() => {
-                            pick(null);
-                            setExpandedLanguages(!expandedLanguages);
-                          }}
-                          style={[s.inline, { minHeight: 44 }]}
-                        >
-                          <Languages color={c.green} size={18} />
-                          <Text
-                            style={{
-                              fontSize: 16,
-                              color: c.ink,
-                              fontWeight: "600",
-                              flexShrink: 1,
-                            }}
-                          >
-                            {languages[from] || t[12]}
-                          </Text>
-                          <ArrowRight color={c.muted} size={16} />
-                          <Text
-                            style={{
-                              fontSize: 16,
-                              color: c.ink,
-                              fontWeight: "600",
-                              flex: 1,
-                            }}
-                          >
-                            {languages[to]}
-                          </Text>
-                          {expandedLanguages ? (
-                            <ChevronUp color={c.green} size={18} />
-                          ) : (
-                            <ChevronDown color={c.green} size={18} />
-                          )}
-                        </Pressable>
-                        {expandedLanguages && (
-                          <>
-                            <View
-                              onLayout={(e) =>
-                                measureCard(e.nativeEvent.layout.width)
-                              }
-                              style={
-                                stacked ? { gap: 8 } : [s.inline, { gap: 5 }]
-                              }
-                            >
-                              {languageButton(
-                                "from",
-                                t[11],
-                                languages[from] || t[12],
-                              )}
-                              {!stacked && (
-                                <ArrowRight color={c.muted} size={18} />
-                              )}
-                              {languageButton("to", t[13], languages[to])}
-                            </View>
-                            {picker === "from" &&
-                              select(
-                                t[11],
-                                from,
-                                (i) => {
-                                  F(i);
-                                  try {
-                                    new File(
-                                      Paths.document,
-                                      "spoken-language.txt",
-                                    ).write(codes[i] || "auto");
-                                  } catch {
-                                    /* session only */
-                                  }
-                                  pick(null);
-                                  setExpandedLanguages(false);
-                                  if (sample) L(demo(i < 0 ? 1 : i));
-                                },
-                                true,
-                              )}
-                            {picker === "to" &&
-                              select(t[13], to, (i) => {
-                                pick(null);
-                                setExpandedLanguages(false);
-                                if (i === to) return;
-                                T(i);
-                                saveLanguage("target", i);
-                                if (sample) L(demo(from < 0 ? 1 : from));
-                                else
-                                  L(
-                                    lines.map((l) => ({
-                                      ...l,
-                                      translation: undefined,
-                                    })),
-                                  );
-                              })}
-                          </>
-                        )}
+                  <View style={{ gap: 12 }}>
+                    {" "}
+                    {denied && (
+                      <Text
+                        style={{ color: c.danger }}
+                        accessibilityRole="alert"
+                      >
+                        {m[9]}
+                      </Text>
+                    )}
+                    {error && (
+                      <Text
+                        style={{ color: c.danger }}
+                        accessibilityRole="alert"
+                      >
+                        {m[6]}
+                      </Text>
+                    )}
+                    {!lines.length && (
+                      <Text style={s.sub}>
+                        {
+                          [
+                            "Translations appear here when you listen.",
+                            "Figyelés közben itt jelennek meg a fordítások.",
+                            "Las traducciones aparecerán aquí al escuchar.",
+                            "Les traductions apparaissent ici pendant l’écoute.",
+                          ][ui]
+                        }
+                      </Text>
+                    )}
+                    {lines.map((line, i) => (
+                      <View
+                        style={[
+                          s.card,
+                          {
+                            borderLeftWidth: 3,
+                            borderLeftColor: speakerColor(c, line.id),
+                            borderTopLeftRadius: 5,
+                            borderBottomLeftRadius: 5,
+                          },
+                        ]}
+                        key={i}
+                      >
                         <View style={s.inline}>
                           <Pressable
                             accessibilityRole="button"
-                            onPress={listen}
-                            style={({ pressed }) => [
-                              s.record,
-                              { opacity: pressed ? 0.8 : 1 },
-                            ]}
+                            style={{
+                              flexDirection: "row",
+                              gap: 8,
+                              alignItems: "center",
+                              flex: 1,
+                              minHeight: 44,
+                            }}
+                            onPress={() => {
+                              E(editing === i ? -1 : i);
+                              A(names[line.id] || "");
+                            }}
                           >
-                            <Mic size={18} color={c.onAccent} />
+                            <View
+                              style={{
+                                width: 10,
+                                height: 10,
+                                borderRadius: 5,
+                                backgroundColor: speakerColor(c, line.id),
+                              }}
+                            />
                             <Text
                               style={{
-                                fontSize: 14,
+                                color: speakerColor(c, line.id),
+                                fontWeight: "600",
+                                fontSize: 15,
                                 flexShrink: 1,
-                                color: c.onAccent,
-                                fontWeight: "700",
                               }}
                             >
-                              {supportsLive ? liveCopy[ui][0] : m[2]}
+                              {label(line.id)}
                             </Text>
+                            <UserRoundPen color={c.muted} size={16} />
                           </Pressable>
+                          <Text style={s.sub}>{Math.floor(line.start)}s</Text>
                         </View>
-                      </View>
-                      {denied && (
-                        <Text
-                          style={{ color: c.danger }}
-                          accessibilityRole="alert"
-                        >
-                          {m[9]}
-                        </Text>
-                      )}
-                      {error && (
-                        <Text
-                          style={{ color: c.danger }}
-                          accessibilityRole="alert"
-                        >
-                          {m[6]}
-                        </Text>
-                      )}
-                    </ScrollView>
-                    <ScrollView
-                      ref={history}
-                      {...(split ? gap.events : {})}
-                      scrollEnabled={split}
-                      style={split ? { flex: 1 } : { flexGrow: 0 }}
-                      keyboardShouldPersistTaps="handled"
-                      contentContainerStyle={{ gap: split ? 8 : 12 }}
-                      automaticallyAdjustKeyboardInsets
-                    >
-                      <View style={s.inline}>
-                        <Text style={[s.heading, { flex: 1 }]}>{t[0]}</Text>
-                        {sample && <Text style={s.badge}>{t[6]}</Text>}
-                        {!!lines.length && (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={p[4]}
-                            style={s.icon}
-                            onPress={clearConversation}
-                          >
-                            <Trash2 color={c.muted} size={19} />
-                          </Pressable>
-                        )}
-                      </View>
-                      {!lines.length && (
-                        <Text style={s.sub}>
-                          {
-                            [
-                              "Translations appear here when you listen.",
-                              "Figyelés közben itt jelennek meg a fordítások.",
-                              "Las traducciones aparecerán aquí al escuchar.",
-                              "Les traductions apparaissent ici pendant l’écoute.",
-                            ][ui]
-                          }
-                        </Text>
-                      )}
-                      {lines.map((line, i) => (
-                        <View
-                          style={[
-                            s.card,
-                            {
-                              borderLeftWidth: 3,
-                              borderLeftColor: speakerColor(c, line.id),
-                              borderTopLeftRadius: 5,
-                              borderBottomLeftRadius: 5,
-                            },
-                          ]}
-                          key={i}
-                        >
-                          <View style={s.inline}>
-                            <Pressable
-                              accessibilityRole="button"
-                              style={{
-                                flexDirection: "row",
-                                gap: 8,
-                                alignItems: "center",
-                                flex: 1,
-                                minHeight: 44,
-                              }}
-                              onPress={() => {
-                                E(editing === i ? -1 : i);
-                                A(names[line.id] || "");
-                              }}
-                            >
-                              <View
-                                style={{
-                                  width: 10,
-                                  height: 10,
-                                  borderRadius: 5,
-                                  backgroundColor: speakerColor(c, line.id),
-                                }}
-                              />
-                              <Text
-                                style={{
-                                  color: speakerColor(c, line.id),
-                                  fontWeight: "600",
-                                  fontSize: 15,
-                                  flexShrink: 1,
-                                }}
-                              >
-                                {label(line.id)}
-                              </Text>
-                              <UserRoundPen color={c.muted} size={16} />
-                            </Pressable>
-                            <Text style={s.sub}>{Math.floor(line.start)}s</Text>
-                          </View>
-                          {line.text.trim() !== line.translation?.trim() && (
-                            <Original
-                              line={line}
-                              from={from}
-                              ui={ui}
-                              colors={c}
-                              play={play}
-                            />
-                          )}
-                          <Keyword
-                            learn={learnWord}
+                        {line.text.trim() !== line.translation?.trim() && (
+                          <Original
                             line={line}
                             from={from}
                             ui={ui}
                             colors={c}
                             play={play}
                           />
-                          {(line.translation ||
-                            (sample && examples[to][i])) && (
-                            <View style={s.inline}>
-                              <Text
-                                style={{
-                                  color: c.green,
-                                  fontSize: 18,
-                                  fontWeight: "500",
-                                  flex: 1,
-                                }}
-                              >
-                                {line.translation || examples[to][i]}
-                              </Text>
-                              <Pressable
-                                accessibilityLabel={p[0]}
-                                accessibilityHint={p[11]}
-                                accessibilityRole="button"
-                                style={s.icon}
-                                onPress={() =>
-                                  pin(
-                                    line.translation || examples[to][i],
-                                    line.reply ? codes.indexOf(line.reply) : to,
-                                    (line.reply
-                                      ? codes.indexOf(line.reply)
-                                      : to) === 1 && ui === 0
-                                      ? hungarianGuide(
-                                          line.translation || examples[to][i],
-                                        )
-                                      : undefined,
-                                    line.text,
-                                  )
-                                }
-                              >
-                                <Pin size={18} color={c.green} />
-                              </Pressable>
-                              <Pressable
-                                accessibilityLabel={m[4]}
-                                accessibilityRole="button"
-                                onPress={() =>
-                                  play(
-                                    line.translation || examples[to][i],
-                                    line.reply ? codes.indexOf(line.reply) : to,
-                                  )
-                                }
-                                style={s.icon}
-                              >
-                                <Volume2 size={20} color={c.green} />
-                              </Pressable>
-                            </View>
-                          )}
-                          {editing === i ? (
-                            <View style={{ gap: 8 }}>
-                              {line.id >= 0 && (
-                                <>
-                                  <TextInput
-                                    placeholderTextColor={c.muted}
-                                    style={s.input}
-                                    accessibilityLabel={t[3]}
-                                    placeholder={t[3]}
-                                    value={name}
-                                    onChangeText={A}
-                                    maxLength={40}
-                                  />
-                                  {button(
-                                    t[4],
-                                    () => {
-                                      N({ ...names, [line.id]: name.trim() });
-                                      E(-1);
-                                      A("");
-                                    },
-                                    true,
-                                  )}
-                                </>
-                              )}
-                              <Text style={s.sub}>{t[5]}</Text>
-                              <View style={s.row}>
-                                {ids.map((id) => (
-                                  <View key={id}>
-                                    {button(label(id), () => assign(id))}
-                                  </View>
-                                ))}
-                                {button(t[18], () =>
-                                  assign(
-                                    Math.max(
-                                      -1,
-                                      ...ids,
-                                      ...Object.keys(names).map(Number),
-                                    ) + 1,
-                                  ),
+                        )}
+                        <Keyword
+                          learn={learnWord}
+                          line={line}
+                          from={from}
+                          ui={ui}
+                          colors={c}
+                          play={play}
+                        />
+                        {(line.translation || (sample && examples[to][i])) && (
+                          <View style={s.inline}>
+                            <Text
+                              style={{
+                                color: c.green,
+                                fontSize: 18,
+                                fontWeight: "500",
+                                flex: 1,
+                              }}
+                            >
+                              {line.translation || examples[to][i]}
+                            </Text>
+                            <Pressable
+                              accessibilityLabel={p[0]}
+                              accessibilityHint={p[11]}
+                              accessibilityRole="button"
+                              style={s.icon}
+                              onPress={() =>
+                                pin(
+                                  line.translation || examples[to][i],
+                                  line.reply ? codes.indexOf(line.reply) : to,
+                                  (line.reply
+                                    ? codes.indexOf(line.reply)
+                                    : to) === 1 && ui === 0
+                                    ? hungarianGuide(
+                                        line.translation || examples[to][i],
+                                      )
+                                    : undefined,
+                                  line.text,
+                                )
+                              }
+                            >
+                              <Pin size={18} color={c.green} />
+                            </Pressable>
+                            <Pressable
+                              accessibilityLabel={m[4]}
+                              accessibilityRole="button"
+                              onPress={() =>
+                                play(
+                                  line.translation || examples[to][i],
+                                  line.reply ? codes.indexOf(line.reply) : to,
+                                )
+                              }
+                              style={s.icon}
+                            >
+                              <Volume2 size={20} color={c.green} />
+                            </Pressable>
+                          </View>
+                        )}
+                        {editing === i ? (
+                          <View style={{ gap: 8 }}>
+                            {line.id >= 0 && (
+                              <>
+                                <TextInput
+                                  placeholderTextColor={c.muted}
+                                  style={s.input}
+                                  accessibilityLabel={t[3]}
+                                  placeholder={t[3]}
+                                  value={name}
+                                  onChangeText={A}
+                                  maxLength={40}
+                                />
+                                {button(
+                                  t[4],
+                                  () => {
+                                    N({ ...names, [line.id]: name.trim() });
+                                    E(-1);
+                                    A("");
+                                  },
+                                  true,
                                 )}
-                                {button(t[2], () => assign(-1))}
-                              </View>
+                              </>
+                            )}
+                            <Text style={s.sub}>{t[5]}</Text>
+                            <View style={s.row}>
+                              {ids.map((id) => (
+                                <View key={id}>
+                                  {button(label(id), () => assign(id))}
+                                </View>
+                              ))}
+                              {button(t[18], () =>
+                                assign(
+                                  Math.max(
+                                    -1,
+                                    ...ids,
+                                    ...Object.keys(names).map(Number),
+                                  ) + 1,
+                                ),
+                              )}
+                              {button(t[2], () => assign(-1))}
                             </View>
-                          ) : null}
-                        </View>
-                      ))}
-                    </ScrollView>
+                          </View>
+                        ) : null}
+                      </View>
+                    ))}
                   </View>
                 )}
               </ScrollView>
@@ -1461,7 +1352,7 @@ export default function App() {
                     ui={ui}
                     colors={c}
                     onPress={() =>
-                      (split ? history : outer).current?.scrollToEnd({
+                      outer.current?.scrollToEnd({
                         animated: false,
                       })
                     }
@@ -1471,6 +1362,9 @@ export default function App() {
           )}
           {!!queue.length && !inlineReply && !replyAfter && (
             <PracticeBar
+              onRetry={() =>
+                live.state === "listening" ? live.stop(true) : start(true)
+              }
               collapsed={collapsed}
               onToggle={() => setCollapsed((value) => !value)}
               ask={ask}
@@ -1952,7 +1846,7 @@ export default function App() {
               <View style={s.inline}>
                 <Image source={yak} style={{ width: 40, height: 40 }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.title}>Yakkie 0.2.23</Text>
+                  <Text style={s.title}>Yakkie 0.2.24</Text>
                   <Text style={s.sub}>
                     {
                       [
@@ -2055,6 +1949,132 @@ export default function App() {
               </Pressable>
             </View>
           )}
+        {expandedLanguages && (
+          <Modal
+            transparent
+            animationType="slide"
+            supportedOrientations={["portrait", "landscape"]}
+            onRequestClose={() => setExpandedLanguages(false)}
+          >
+            <View
+              style={{
+                flex: 1,
+                justifyContent: "flex-end",
+                backgroundColor: "#02061788",
+              }}
+            >
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                accessibilityRole="button"
+                accessibilityLabel={t[19]}
+                onPress={() => setExpandedLanguages(false)}
+              />
+              <View
+                style={{
+                  maxHeight: "90%",
+                  width: "100%",
+                  alignSelf: "center",
+                  maxWidth: 680,
+                  backgroundColor: c.surface,
+                  borderTopLeftRadius: 22,
+                  borderTopRightRadius: 22,
+                }}
+              >
+                <ScrollView
+                  contentContainerStyle={{
+                    padding: 18,
+                    paddingBottom: 34,
+                    gap: 14,
+                  }}
+                >
+                  <View style={s.inline}>
+                    <Languages size={22} color={c.green} />
+                    <Text style={[s.heading, { flex: 1 }]}>
+                      {["Languages", "Nyelvek", "Idiomas", "Langues"][ui]}
+                    </Text>
+                    <Pressable
+                      accessibilityLabel={t[19]}
+                      accessibilityRole="button"
+                      style={s.icon}
+                      onPress={() => setExpandedLanguages(false)}
+                    >
+                      <X size={20} color={c.ink} />
+                    </Pressable>
+                  </View>
+                  {live.state !== "off" ? (
+                    <>
+                      <LanguagePair
+                        color={c.ink}
+                        from={languages[from] || t[12]}
+                        to={languages[to]}
+                      />
+                      <Text style={s.sub}>
+                        {
+                          [
+                            "Stop listening to change languages.",
+                            "A nyelvváltáshoz állítsd le a figyelést.",
+                            "Detén la escucha para cambiar de idioma.",
+                            "Arrêtez l’écoute pour changer de langue.",
+                          ][ui]
+                        }
+                      </Text>
+                      {button(liveCopy[ui][2], () => live.stop(), true, Square)}
+                    </>
+                  ) : (
+                    <>
+                      <View
+                        onLayout={(e) =>
+                          measureCard(e.nativeEvent.layout.width)
+                        }
+                        style={stacked ? { gap: 8 } : [s.inline, { gap: 6 }]}
+                      >
+                        {languageButton(
+                          "from",
+                          t[11],
+                          languages[from] || t[12],
+                        )}
+                        {from >= 0 ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              [
+                                "Swap languages",
+                                "Nyelvek cseréje",
+                                "Intercambiar idiomas",
+                                "Inverser les langues",
+                              ][ui]
+                            }
+                            style={s.icon}
+                            onPress={() => changeLanguages(to, from)}
+                          >
+                            <ArrowLeftRight size={18} color={c.green} />
+                          </Pressable>
+                        ) : (
+                          <ArrowRight color={c.muted} size={18} />
+                        )}
+                        {languageButton("to", t[13], languages[to])}
+                      </View>
+                      {picker === "from" &&
+                        select(
+                          t[11],
+                          from,
+                          (i) => changeLanguages(i, to),
+                          true,
+                        )}
+                      {picker === "to" &&
+                        select(t[13], to, (i) => changeLanguages(from, i))}
+                      {button(
+                        ["Done", "Kész", "Listo", "Terminé"][ui],
+                        () => setExpandedLanguages(false),
+                        true,
+                      )}
+                    </>
+                  )}
+                </ScrollView>
+              </View>
+            </View>
+          </Modal>
+        )}
         {drawer && (
           <Drawer
             ui={ui}

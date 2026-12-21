@@ -1,6 +1,17 @@
-import { useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useMemo,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   Image,
+  Animated,
+  Easing,
+  PanResponder,
+  useWindowDimensions,
   Share,
   Alert,
   Switch,
@@ -12,6 +23,7 @@ import {
   View,
 } from "react-native";
 import {
+  House,
   AudioLines,
   Menu,
   X,
@@ -26,7 +38,7 @@ import {
 } from "lucide-react-native";
 import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
 import yak from "./assets/yak.png";
-import { File, Paths } from "expo-file-system";
+import { useBookmarks } from "./useBookmarks";
 import type { Palette } from "./appearance";
 import { shareWord } from "./shareWord";
 import { words } from "./vocabulary";
@@ -37,13 +49,13 @@ import { heard, subscribeHeard, resetHeard } from "./heard";
 import { recentList, dayNumber } from "./recentWords";
 
 const labels = [
-  ["Live", "Phrases", "Learn", "Settings"],
-  ["Élő", "Kifejezések", "Tanulás", "Beállítások"],
-  ["En vivo", "Frases", "Aprender", "Ajustes"],
-  ["En direct", "Phrases", "Apprendre", "Réglages"],
+  ["Home", "Conversation", "Phrases", "Learn", "Settings"],
+  ["Kezdőlap", "Beszélgetés", "Kifejezések", "Tanulás", "Beállítások"],
+  ["Inicio", "Conversación", "Frases", "Aprender", "Ajustes"],
+  ["Accueil", "Conversation", "Phrases", "Apprendre", "Réglages"],
 ];
-export type Tab = "live" | "phrases" | "learn" | "settings";
-const tabs: Tab[] = ["live", "phrases", "learn", "settings"];
+export type Tab = "home" | "live" | "phrases" | "learn" | "settings";
+const tabs: Tab[] = ["home", "live", "phrases", "learn", "settings"];
 type Shared = { ui: number; colors: Palette };
 export function MenuButton({
   ui,
@@ -85,6 +97,38 @@ export function Drawer({
   stop: () => void;
   stopLabel: string;
 }) {
+  const width = Math.min(useWindowDimensions().width * 0.83, 350);
+  const progress = useRef(new Animated.Value(0)).current;
+  const animate = useCallback(
+    (toValue: number, after?: () => void) => {
+      Animated.timing(progress, {
+        toValue,
+        duration: 230,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) after?.();
+      });
+    },
+    [progress],
+  );
+  useEffect(() => {
+    animate(1);
+  }, [animate]);
+  const dismiss = useCallback(() => animate(0, close), [animate, close]);
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, g) =>
+          g.dx < -10 && -g.dx > Math.abs(g.dy) * 1.6,
+        onPanResponderMove: (_, g) =>
+          progress.setValue(Math.max(0, Math.min(1, 1 + g.dx / width))),
+        onPanResponderRelease: (_, g) =>
+          g.dx < -width * 0.25 || g.vx < -0.55 ? dismiss() : animate(1),
+        onPanResponderTerminate: () => animate(1),
+      }),
+    [progress, width, dismiss, animate],
+  );
   const closeLabel = [
     "Close menu",
     "Menü bezárása",
@@ -94,144 +138,162 @@ export function Drawer({
   return (
     <Modal
       transparent
-      onRequestClose={close}
-      animationType="fade"
+      onRequestClose={dismiss}
+      animationType="none"
       supportedOrientations={["portrait", "landscape"]}
     >
       <SafeAreaProvider>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={closeLabel}
-          onPress={close}
-          style={[StyleSheet.absoluteFill, { backgroundColor: "#010617AA" }]}
-        />
-        <SafeAreaView
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={closeLabel}
+            onPress={dismiss}
+            style={[StyleSheet.absoluteFill, { backgroundColor: "#010617AA" }]}
+          />
+        </Animated.View>
+        <Animated.View
+          {...pan.panHandlers}
           style={{
             flex: 1,
-            width: "83%",
-            maxWidth: 350,
-            backgroundColor: c.surface,
-            borderTopRightRadius: 24,
-            borderBottomRightRadius: 24,
+            width,
+            transform: [
+              {
+                translateX: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [-width, 0],
+                }),
+              },
+            ],
           }}
         >
-          <View
+          <SafeAreaView
             style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 10,
-              paddingHorizontal: 16,
-              paddingVertical: 8,
+              flex: 1,
+              width,
+              maxWidth: 350,
+              backgroundColor: c.surface,
+              borderTopRightRadius: 24,
+              borderBottomRightRadius: 24,
             }}
           >
-            <Image
-              source={yak}
-              resizeMode="contain"
-              style={{ width: 36, height: 36 }}
-            />
-            <Text
-              style={{ flex: 1, color: c.ink, fontSize: 24, fontWeight: "800" }}
-            >
-              Yakkie
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={closeLabel}
-              onPress={close}
-              style={{
-                height: 44,
-                width: 44,
-                justifyContent: "center",
-                alignItems: "center",
-              }}
-            >
-              <X size={22} color={c.ink} />
-            </Pressable>
-          </View>
-          {!!status && (
             <View
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                paddingHorizontal: 18,
-                gap: 8,
+                gap: 10,
+                paddingHorizontal: 16,
+                paddingVertical: 8,
               }}
             >
-              <AudioLines size={18} color={c.green} />
-              <Text style={{ flex: 1, color: c.green, fontWeight: "700" }}>
-                {status}
+              <Image
+                source={yak}
+                resizeMode="contain"
+                style={{ width: 36, height: 36 }}
+              />
+              <Text
+                style={{
+                  flex: 1,
+                  color: c.ink,
+                  fontSize: 24,
+                  fontWeight: "800",
+                }}
+              >
+                Yakkie
               </Text>
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={closeLabel}
+                onPress={dismiss}
                 style={{
-                  flexDirection: "row",
-                  gap: 6,
+                  height: 44,
+                  width: 44,
+                  justifyContent: "center",
                   alignItems: "center",
-                  minHeight: 48,
-                }}
-                onPress={() => {
-                  close();
-                  stop();
                 }}
               >
-                <Square color={c.ink} size={16} />
-                <Text style={{ color: c.ink }}>{stopLabel}</Text>
+                <X size={22} color={c.ink} />
               </Pressable>
             </View>
-          )}
-          <ScrollView contentContainerStyle={{ padding: 12, gap: 5 }}>
-            {[AudioLines, BookOpen, GraduationCap, Settings].map((Icon, i) => {
-              const active = tab === tabs[i],
-                color = active ? c.green : c.ink;
-              return (
+            {!!status && (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  paddingHorizontal: 18,
+                  gap: 8,
+                }}
+              >
+                <AudioLines size={18} color={c.green} />
+                <Text style={{ flex: 1, color: c.green, fontWeight: "700" }}>
+                  {status}
+                </Text>
                 <Pressable
-                  key={tabs[i]}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => {
-                    close();
-                    select(tabs[i]);
-                  }}
-                  style={({ pressed }) => ({
+                  style={{
                     flexDirection: "row",
-                    gap: 14,
-                    minHeight: 58,
-                    borderRadius: 14,
-                    paddingHorizontal: 14,
+                    gap: 6,
                     alignItems: "center",
-                    backgroundColor:
-                      active || pressed ? c.raised : "transparent",
-                  })}
+                    minHeight: 48,
+                  }}
+                  onPress={() => {
+                    dismiss();
+                    stop();
+                  }}
                 >
-                  <Icon size={21} color={c.green} />
-                  <Text
-                    style={{ flex: 1, fontWeight: "700", color, fontSize: 17 }}
-                  >
-                    {labels[ui][i]}
-                  </Text>
-                  {!active && <ChevronRight size={18} color={c.muted} />}
+                  <Square color={c.ink} size={16} />
+                  <Text style={{ color: c.ink }}>{stopLabel}</Text>
                 </Pressable>
-              );
-            })}
-          </ScrollView>
-        </SafeAreaView>
+              </View>
+            )}
+            <ScrollView contentContainerStyle={{ padding: 12, gap: 5 }}>
+              {[House, AudioLines, BookOpen, GraduationCap, Settings].map(
+                (Icon, i) => {
+                  const active = tab === tabs[i],
+                    color = active ? c.green : c.ink;
+                  return (
+                    <Pressable
+                      key={tabs[i]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      onPress={() => {
+                        animate(0, () => {
+                          close();
+                          select(tabs[i]);
+                        });
+                      }}
+                      style={({ pressed }) => ({
+                        flexDirection: "row",
+                        gap: 14,
+                        minHeight: 58,
+                        borderRadius: 14,
+                        paddingHorizontal: 14,
+                        alignItems: "center",
+                        backgroundColor:
+                          active || pressed ? c.raised : "transparent",
+                      })}
+                    >
+                      <Icon size={21} color={c.green} />
+                      <Text
+                        style={{
+                          flex: 1,
+                          fontWeight: "700",
+                          color,
+                          fontSize: 17,
+                        }}
+                      >
+                        {labels[ui][i]}
+                      </Text>
+                      {!active && <ChevronRight size={18} color={c.muted} />}
+                    </Pressable>
+                  );
+                },
+              )}
+            </ScrollView>
+          </SafeAreaView>
+        </Animated.View>
       </SafeAreaProvider>
     </Modal>
   );
-}
-const storage = () => new File(Paths.document, "bookmarks.json");
-function load(): number[] {
-  try {
-    const f = storage();
-    const ids = f.exists ? JSON.parse(f.textSync()) : [];
-    if (Array.isArray(ids))
-      return ids.filter(
-        (i) => Number.isInteger(i) && i >= 0 && i < words.length,
-      );
-  } catch {
-    /* Keep the dictionary available without storage. */
-  }
-  return [];
 }
 export function Learn({
   focus,
@@ -244,8 +306,7 @@ export function Learn({
   pair: { lang: number; meaning: number };
   play: (text: string, language: number, slow: boolean) => void;
 }) {
-  const [saved, setSaved] = useState(load);
-  const [failed, setFailed] = useState(false);
+  const { saved, failed, toggle } = useBookmarks();
   const [{ lang, meaning }] = useState(pair);
   const [limit, setLimit] = useState(12);
   const history = useSyncExternalStore(subscribeHeard, heard);
@@ -289,18 +350,6 @@ export function Learn({
     ],
     ...titles,
   ];
-  function toggle(id: number) {
-    const next = saved.includes(id)
-      ? saved.filter((n) => n !== id)
-      : [...saved, id];
-    setSaved(next);
-    try {
-      storage().write(JSON.stringify(next));
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
-  }
   return (
     <View
       style={{

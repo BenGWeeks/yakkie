@@ -1,3 +1,4 @@
+import type { AudioRecorder } from "expo-audio";
 import { MenuButton } from "./Navigation";
 import { speakerColor } from "./appearance";
 import { LanguagePair } from "./LanguagePair";
@@ -10,6 +11,7 @@ import { style as replyStyle } from "./learning";
 import { microphonePermission } from "./microphone";
 import { useEffect, useRef, useState } from "react";
 import {
+  useWindowDimensions,
   AppState,
   DeviceEventEmitter,
   NativeModules,
@@ -22,7 +24,14 @@ import {
 
 import * as Speech from "expo-speech";
 import { File } from "expo-file-system";
-import { Square, Volume2, AudioLines } from "lucide-react-native";
+import {
+  Square,
+  Volume2,
+  AudioLines,
+  Languages,
+  Mic,
+  MicOff,
+} from "lucide-react-native";
 import { logLive, sendClip, testConnection, type Line } from "./clip";
 import { copy, mic, codes, languageNames } from "./copy";
 import { cleanTurn } from "./practice";
@@ -351,6 +360,48 @@ function Meter({ color }: { color: string }) {
     </View>
   );
 }
+function VoiceWave({
+  recorder,
+  color,
+}: {
+  recorder: AudioRecorder;
+  color: string;
+}) {
+  const [levels, set] = useState<number[]>(() => Array(34).fill(0));
+  useEffect(() => {
+    const timer = setInterval(() => {
+      try {
+        const db = recorder.getStatus().metering;
+        if (db !== undefined && Number.isFinite(db))
+          set((samples) => [
+            ...samples.slice(1),
+            Math.max(0, Math.min(1, (db + 60) / 55)),
+          ]);
+      } catch {
+        clearInterval(timer);
+      }
+    }, 90);
+    return () => clearInterval(timer);
+  }, [recorder]);
+  return (
+    <View
+      accessible={false}
+      style={{ height: 40, flexDirection: "row", alignItems: "center", gap: 4 }}
+    >
+      {levels.map((v, i) => (
+        <View
+          key={i}
+          style={{
+            flex: 1,
+            height: 4 + 36 * v,
+            backgroundColor: color,
+            borderRadius: 5,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
 export function LiveScreen({
   live,
   dictating,
@@ -359,6 +410,8 @@ export function LiveScreen({
   destination,
   finish,
   openMenu,
+  onLanguages,
+  recorder,
   learn,
   label,
   lines,
@@ -374,6 +427,8 @@ export function LiveScreen({
   destination: number;
   finish: (send: boolean) => Promise<void>;
   openMenu: () => void;
+  onLanguages: () => void;
+  recorder: AudioRecorder;
   learn: (word: string, lang: number) => void;
   label: (id: number) => string;
   lines: Line[];
@@ -428,102 +483,127 @@ export function LiveScreen({
     });
     return () => sub.remove();
   }, []);
+  const { height, width } = useWindowDimensions();
+  const short = height < 490;
+  const active = ready && !live.muted && !dictating;
+  const compactStatus = dictating
+    ? ["Paused", "Szünet", "En pausa", "En pause"][ui]
+    : status;
+  const languagesButton = (
+    <Pressable
+      accessibilityRole="button"
+      disabled={dictating}
+      accessibilityLabel={
+        [
+          "Translation languages",
+          "Fordítási nyelvek",
+          "Idiomas de traducción",
+          "Langues de traduction",
+        ][ui]
+      }
+      onPress={onLanguages}
+      style={{
+        height: 44,
+        width: 44,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Languages size={22} color={dictating ? c.muted : c.ink} />
+    </Pressable>
+  );
   return (
-    <View style={{ flex: 1, paddingHorizontal: 16 }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 10,
-          minHeight: 54,
-          borderBottomWidth: 1,
-          borderColor: c.line,
-          marginBottom: 8,
-        }}
-      >
-        {dictating ? (
-          <>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: c.green, fontWeight: "700" }}>
-                {recording
-                  ? [
-                      "Recording your words",
-                      "Hangfelvétel",
-                      "Grabando tu voz",
-                      "Enregistrement",
-                    ][ui] +
-                    " · 0:" +
-                    String(seconds).padStart(2, "0")
-                  : copy[ui][20]}
-              </Text>
-              <LanguagePair
-                color={c.muted}
-                from={languageNames[ui][ui]}
-                to={languageNames[ui][destination]}
-              />
-            </View>
-            {recording ? (
-              <>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void finish(false)}
-                  style={{ minHeight: 44, justifyContent: "center" }}
-                >
-                  <Text style={{ color: c.ink }}>{copy[ui][19]}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void finish(true)}
-                  style={{
-                    backgroundColor: c.accent,
-                    minHeight: 44,
-                    paddingHorizontal: 12,
-                    borderRadius: 14,
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text style={{ fontWeight: "700", color: c.onAccent }}>
-                    {mic[ui][3]}
-                  </Text>
-                </Pressable>
-              </>
-            ) : (
-              <ActivityIndicator color={c.green} />
-            )}
-          </>
-        ) : (
-          <>
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, paddingHorizontal: 14 }}>
+        {!short && (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              minHeight: 48,
+            }}
+          >
+            {!dictating && <MenuButton ui={ui} colors={c} open={openMenu} />}
+            <Text
+              style={{ flex: 1, fontSize: 21, fontWeight: "700", color: c.ink }}
+            >
+              {copy[ui][0]}
+            </Text>
+            {!dictating && languagesButton}
+          </View>
+        )}
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            minHeight: 48,
+            paddingVertical: 2,
+            borderBottomWidth: 1,
+            borderColor: c.line,
+            marginBottom: 4,
+          }}
+        >
+          {short && !dictating && (
             <MenuButton ui={ui} colors={c} open={openMenu} />
-            {ready && !live.muted ? (
-              <Meter color={c.green} />
-            ) : (
-              <AudioLines size={20} color={c.muted} />
-            )}
-            <View style={{ flex: 1 }}>
-              <Text
-                accessibilityLiveRegion="polite"
-                style={{
-                  fontSize: 16,
-                  fontWeight: "700",
-                  color: ready && !live.muted ? c.green : c.ink,
-                }}
-              >
-                {status}
-              </Text>
+          )}
+          {active ? (
+            <Meter color={c.green} />
+          ) : dictating ? (
+            <MicOff color={c.muted} size={19} />
+          ) : (
+            <AudioLines size={19} color={c.muted} />
+          )}
+          <View
+            style={{
+              flex: 1,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 7,
+            }}
+          >
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{
+                fontSize: 15,
+                fontWeight: "700",
+                flexShrink: 1,
+                color: active ? c.green : c.ink,
+              }}
+            >
+              {compactStatus}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              disabled={dictating}
+              onPress={onLanguages}
+              accessibilityLabel={
+                (languageNames[ui][from] || copy[ui][12]) +
+                " · " +
+                languageNames[ui][to]
+              }
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                minHeight: 44,
+              }}
+            >
               <LanguagePair
+                from={codes[from]?.toUpperCase() || copy[ui][12]}
+                to={codes[to].toUpperCase()}
                 color={c.muted}
-                from={languageNames[ui][from] || copy[ui][12]}
-                to={languageNames[ui][to]}
               />
-            </View>
-            {!!live.count && (
-              <View>
-                <ActivityIndicator color={c.green} />
-                <Text style={{ color: c.muted, textAlign: "center" }}>
-                  {live.count}
-                </Text>
-              </View>
-            )}
+            </Pressable>
+          </View>
+          {!!live.count && !dictating && width >= 390 && (
+            <ActivityIndicator
+              accessibilityLabel={String(live.count)}
+              color={c.green}
+            />
+          )}
+          {short && !dictating && width > 520 && languagesButton}
+          {!dictating && (
             <Pressable
               accessibilityRole="button"
               onPress={() => live.stop()}
@@ -543,195 +623,311 @@ export function LiveScreen({
                 {live.state === "finishing" ? copy[ui][19] : l[2]}
               </Text>
             </Pressable>
-          </>
+          )}
+        </View>
+        {live.missed > 0 && (
+          <Text style={{ fontSize: 12, color: c.muted }}>
+            {
+              [
+                "Missed clips",
+                "Kimaradt részletek",
+                "Fragmentos omitidos",
+                "Extraits manqués",
+              ][ui]
+            }{" "}
+            · {live.missed}
+          </Text>
         )}
-      </View>
-      {live.missed > 0 && (
-        <Text style={{ fontSize: 12, color: c.muted }}>
-          {
-            [
-              "Missed clips",
-              "Kimaradt részletek",
-              "Fragmentos omitidos",
-              "Extraits manqués",
-            ][ui]
-          }{" "}
-          · {live.missed}
-        </Text>
-      )}
-      <FlatList
-        ref={list}
-        style={{ flex: 1 }}
-        data={held ?? lines}
-        keyExtractor={(line, i) => String(line.start) + "-" + i}
-        onScrollBeginDrag={({ nativeEvent: e }) => {
-          drag.current = e.contentOffset.y;
-        }}
-        onScroll={(event) => {
-          gap.events.onScroll(event);
-          const e = event.nativeEvent;
-          if (drag.current === null) return;
-          const next = followTranscript(
-            following.current,
-            drag.current,
-            e.contentOffset.y,
-            e.contentSize.height -
-              e.layoutMeasurement.height -
-              e.contentOffset.y,
-          );
-          if (next !== following.current) followNow(next);
-        }}
-        onScrollEndDrag={({ nativeEvent: e }) => {
-          followNow(
-            followTranscript(
+        <FlatList
+          ref={list}
+          style={{ flex: 1 }}
+          data={held ?? lines}
+          keyExtractor={(line, i) => String(line.start) + "-" + i}
+          onScrollBeginDrag={({ nativeEvent: e }) => {
+            drag.current = e.contentOffset.y;
+          }}
+          onScroll={(event) => {
+            gap.events.onScroll(event);
+            const e = event.nativeEvent;
+            if (drag.current === null) return;
+            const next = followTranscript(
               following.current,
               drag.current,
               e.contentOffset.y,
               e.contentSize.height -
                 e.layoutMeasurement.height -
                 e.contentOffset.y,
-            ),
-          );
-          drag.current = null;
-          latest();
-        }}
-        onMomentumScrollEnd={({ nativeEvent: e }) => {
-          if (
-            e.contentSize.height -
-              e.layoutMeasurement.height -
-              e.contentOffset.y <=
-            12
-          )
-            followNow(true);
-          latest();
-        }}
-        scrollEventThrottle={32}
-        onContentSizeChange={(_, height) => {
-          gap.events.onContentSizeChange(_, height);
-          contentHeight.current = height;
-          latest();
-        }}
-        onLayout={(event) => {
-          gap.events.onLayout(event);
-          viewport.current = event.nativeEvent.layout.height;
-          latest();
-        }}
-        ListEmptyComponent={
-          <Text
-            style={{ color: c.muted, textAlign: "center", paddingVertical: 24 }}
-          >
-            {l[11]}
-          </Text>
-        }
-        renderItem={({ item }) => (
-          <View
-            style={{
-              backgroundColor: c.surface,
-              padding: 14,
-              borderRadius: 16,
-              marginVertical: 6,
-              borderLeftWidth: 3,
-              borderLeftColor: speakerColor(c, item.id),
-              borderTopLeftRadius: 5,
-              borderBottomLeftRadius: 5,
-              gap: 6,
-            }}
-          >
+            );
+            if (next !== following.current) followNow(next);
+          }}
+          onScrollEndDrag={({ nativeEvent: e }) => {
+            followNow(
+              followTranscript(
+                following.current,
+                drag.current,
+                e.contentOffset.y,
+                e.contentSize.height -
+                  e.layoutMeasurement.height -
+                  e.contentOffset.y,
+              ),
+            );
+            drag.current = null;
+            latest();
+          }}
+          onMomentumScrollEnd={({ nativeEvent: e }) => {
+            if (
+              e.contentSize.height -
+                e.layoutMeasurement.height -
+                e.contentOffset.y <=
+              12
+            )
+              followNow(true);
+            latest();
+          }}
+          scrollEventThrottle={32}
+          onContentSizeChange={(_, height) => {
+            gap.events.onContentSizeChange(_, height);
+            contentHeight.current = height;
+            latest();
+          }}
+          onLayout={(event) => {
+            gap.events.onLayout(event);
+            viewport.current = event.nativeEvent.layout.height;
+            latest();
+          }}
+          ListEmptyComponent={
+            <Text
+              style={{
+                color: c.muted,
+                textAlign: "center",
+                paddingVertical: 24,
+              }}
+            >
+              {l[11]}
+            </Text>
+          }
+          renderItem={({ item }) => (
             <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 7 }}
+              style={{
+                backgroundColor: c.surface,
+                padding: 14,
+                borderRadius: 16,
+                marginVertical: 6,
+                borderLeftWidth: 3,
+                borderLeftColor: speakerColor(c, item.id),
+                borderTopLeftRadius: 5,
+                borderBottomLeftRadius: 5,
+                gap: 6,
+              }}
             >
               <View
-                style={{
-                  backgroundColor: speakerColor(c, item.id),
-                  width: 7,
-                  height: 7,
-                  borderRadius: 4,
-                }}
-              />
-              <Text
-                style={{
-                  color: speakerColor(c, item.id),
-                  flex: 1,
-                  fontSize: 13,
-                  fontWeight: "700",
-                }}
+                style={{ flexDirection: "row", alignItems: "center", gap: 7 }}
               >
-                {label(item.id)}
-              </Text>
-              <Text style={{ fontSize: 12, color: c.muted }}>
-                {Math.floor(item.start / 60)}:
-                {String(Math.floor(item.start) % 60).padStart(2, "0")}
-              </Text>
-            </View>
-            {item.text.trim() === item.translation?.trim() ? (
-              <Text style={{ color: c.muted, fontSize: 15 }}>
-                {["Original", "Eredeti", "Original", "Original"][ui]}
-              </Text>
-            ) : (
-              <Original
+                <View
+                  style={{
+                    backgroundColor: speakerColor(c, item.id),
+                    width: 7,
+                    height: 7,
+                    borderRadius: 4,
+                  }}
+                />
+                <Text
+                  style={{
+                    color: speakerColor(c, item.id),
+                    flex: 1,
+                    fontSize: 13,
+                    fontWeight: "700",
+                  }}
+                >
+                  {label(item.id)}
+                </Text>
+                <Text style={{ fontSize: 12, color: c.muted }}>
+                  {Math.floor(item.start / 60)}:
+                  {String(Math.floor(item.start) % 60).padStart(2, "0")}
+                </Text>
+              </View>
+              {item.text.trim() === item.translation?.trim() ? (
+                <Text style={{ color: c.muted, fontSize: 15 }}>
+                  {["Original", "Eredeti", "Original", "Original"][ui]}
+                </Text>
+              ) : (
+                <Original
+                  line={item}
+                  from={from}
+                  ui={ui}
+                  colors={c}
+                  play={live.play}
+                />
+              )}
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+              >
+                <Text
+                  style={{
+                    flex: 1,
+                    fontWeight: "600",
+                    fontSize: 20,
+                    color: c.green,
+                  }}
+                >
+                  {item.translation}
+                </Text>
+                {item.translation && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={mic[ui][4]}
+                    style={{
+                      height: 44,
+                      width: 44,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                    onPress={() =>
+                      void live.play(
+                        item.translation!,
+                        item.reply ? codes.indexOf(item.reply) : to,
+                      )
+                    }
+                  >
+                    <Volume2 size={20} color={c.green} />
+                  </Pressable>
+                )}
+              </View>
+              <Keyword
+                learn={learn}
                 line={item}
                 from={from}
                 ui={ui}
                 colors={c}
                 play={live.play}
-                live
               />
+            </View>
+          )}
+        />
+        {(!follow || gap.below) && (
+          <Jump
+            ui={ui}
+            colors={c}
+            onPress={() => {
+              drag.current = null;
+              followNow(true);
+              latest();
+            }}
+          />
+        )}
+      </View>
+      {dictating && (
+        <View
+          style={{
+            backgroundColor: c.surface,
+            borderTopColor: c.green,
+            borderTopWidth: 2,
+            paddingHorizontal: 16,
+            paddingVertical: short ? 6 : 14,
+            gap: 10,
+            flexDirection: short && width > 530 ? "row" : "column",
+          }}
+        >
+          <View style={{ flex: short && width > 530 ? 1 : undefined, gap: 10 }}>
+            {!short && (
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+              >
+                <Text
+                  style={{
+                    color: c.ink,
+                    fontSize: 19,
+                    fontWeight: "700",
+                    flex: 1,
+                  }}
+                >
+                  {l[6]}
+                </Text>
+                <LanguagePair
+                  color={c.muted}
+                  from={codes[ui].toUpperCase()}
+                  to={codes[destination].toUpperCase()}
+                />
+              </View>
             )}
             <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                minHeight: 30,
+              }}
             >
+              {recording ? (
+                <Mic size={20} color={c.green} />
+              ) : (
+                <ActivityIndicator color={c.green} />
+              )}
               <Text
+                accessibilityLiveRegion="polite"
                 style={{
-                  flex: 1,
-                  fontWeight: "600",
-                  fontSize: 21,
                   color: c.ink,
+                  fontWeight: "600",
+                  flex: 1,
+                  fontSize: 16,
                 }}
               >
-                {item.translation}
+                {recording
+                  ? [
+                      "Listening to you…",
+                      "Hallgatlak…",
+                      "Te escucho…",
+                      "Je vous écoute…",
+                    ][ui]
+                  : copy[ui][20]}
               </Text>
-              {item.translation && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={mic[ui][4]}
-                  style={{
-                    height: 44,
-                    width: 44,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                  onPress={() =>
-                    void live.play(
-                      item.translation!,
-                      item.reply ? codes.indexOf(item.reply) : to,
-                    )
-                  }
-                >
-                  <Volume2 size={20} color={c.green} />
-                </Pressable>
+              {recording && (
+                <Text style={{ color: c.muted, fontVariant: ["tabular-nums"] }}>
+                  0:{String(seconds).padStart(2, "0")}
+                </Text>
               )}
             </View>
-            <Keyword
-              learn={learn}
-              line={item}
-              from={from}
-              ui={ui}
-              colors={c}
-              play={live.play}
-            />
+            {recording && !short && (
+              <VoiceWave color={c.green} recorder={recorder} />
+            )}
           </View>
-        )}
-      />
-      {(!follow || gap.below) && (
-        <Jump
-          ui={ui}
-          colors={c}
-          onPress={() => {
-            drag.current = null;
-            followNow(true);
-            latest();
-          }}
-        />
+          {recording && (
+            <View
+              style={{
+                flex: short && width > 530 ? 1 : undefined,
+                flexDirection: "row",
+                gap: 10,
+              }}
+            >
+              {[false, true].map((send) => (
+                <Pressable
+                  key={String(send)}
+                  accessibilityRole="button"
+                  onPress={() => void finish(send)}
+                  style={{
+                    flex: 1,
+                    backgroundColor: send ? c.accent : c.raised,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    minHeight: 46,
+                    padding: 6,
+                    borderRadius: 14,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontWeight: "700",
+                      color: send ? c.onAccent : c.ink,
+                      textAlign: "center",
+                    }}
+                  >
+                    {copy[ui][send ? 14 : 19]}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </View>
       )}
     </View>
   );

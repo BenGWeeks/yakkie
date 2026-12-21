@@ -102,7 +102,7 @@ open class WordWidget : AppWidgetProvider() {
         if (action != null) prefs.edit().putInt("learn", from).putInt("gloss", to).apply()
         val now = Calendar.getInstance()
         val day = (now.timeInMillis + now.timeZone.getOffset(now.timeInMillis)) / 86400000L
-        val row = words[(day % words.size).toInt()]
+        val row = words[Math.floorMod(day - 20808L, words.size.toLong()).toInt()]
         fun click(command: String): PendingIntent {
             val intent = Intent(context, javaClass).setAction(command)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)

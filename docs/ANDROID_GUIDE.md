@@ -6,8 +6,8 @@
 2. Turn on your WireGuard tunnel. Leave it connected while translating.
 3. Open **Settings → Self-hosted**. Your private setup remains selected when you preview Cloud. There is no automatic failover.
 4. In the gateway portal, choose **Create pairing code** or **Invite a guest**. Tap **Scan QR code** on the phone, or use **Paste link** with the private `yakkie://setup` link. Verify the address before tapping **Connect**. The link is single-use and expires after two minutes. An administrator must enable pairing first. Keep the link private.
-5. For a gateway that accepts Amber, enter its HTTPS origin under **Private gateway**, choose **Connect with Amber** on Android and approve the login in your signer. Ask the administrator to approve your public key first. Never paste a private key. If using an older gateway, **Import setup file** is still available. **Test connection** checks the gateway and token without sending audio. It does not test the translation models. Return to **Live**.
-6. Set **From** to **Hungarian** and **Translate to** to **English**. Tap **Listen**, confirm everyone agrees, then grant microphone access. Try saying “Köszönöm” and pause. Look for “Thank you”.
+5. For a gateway that accepts Amber, enter its HTTPS origin under **Private gateway**, choose **Connect with Amber** on Android and approve the login in your signer. Ask the administrator to approve your public key first. Never paste a private key. If using an older gateway, **Import setup file** is still available. **Test connection** checks the gateway and token without sending audio. It does not test the translation models. Return to **Conversation**.
+6. Tap the language icon at the top right of **Conversation**. Set **From** to **Hungarian** and **Translate to** to **English**. Tap **Done**, then **Listen**, confirm everyone agrees, then grant microphone access. Try saying “Köszönöm” and pause. Look for “Thank you”.
 
 ## Share a word
 
@@ -15,14 +15,16 @@ Open **Learn** and tap the share icon beside a word. Choose an installed app fro
 
 ## Menu and shortcuts
 
-Open the three-line menu to switch sections. The book beside the microphone opens **Phrases** directly. Tap the graduation cap beside a recognised word to open it in **Learn**. The speaker still plays the word slowly.
+Open the three-line menu or swipe in from the left edge to switch sections. Swipe left, tap outside the drawer or press Back to close it. The book beside the microphone opens **Phrases** directly. Tap the graduation cap beside a recognised word to open it in **Learn**. The speaker still plays the word slowly.
 
-- **Live** keeps your transcript, suggested replies and microphone together. The coloured edge matches the speaker label. Grey means the speaker is uncertain. Speaker numbers can change between audio clips. Use the name control after stopping to correct a label.
-- **Phrases** uses the languages from Live. Pin a phrase to bring it back to the conversation.
+- **Home** opens on launch. Choose the language pair, then tap **Start conversation**. With a configured gateway this starts the listening flow. Without one it opens Conversation. Use the gear to set up your gateway.
+- The daily word follows the same 31-day rotation as the Android widget. Play it or save it with the bookmark icon. The starter list changes to **Heard recently** when dictionary matches are available. Select **Review** to reveal meanings one at a time. **Saved words** shares bookmarks with Learn.
+- **Conversation** keeps your transcript, suggested replies and microphone together. The coloured edge matches the speaker label. Grey means the speaker is uncertain. Speaker numbers can change between audio clips. Use the name control after stopping to correct a label.
+- **Phrases** uses the languages from Conversation. Pin a phrase to bring it back to the conversation.
 - **Learn** groups words recognised in both the original and its translation. Tap a word for slow playback. Tap the bookmark to save or remove it. Bookmarks stay on this phone.
 - **Settings** includes appearance, connection details and diagnostics. Stop listening before changing the connection.
 
-While listening, opening the menu or switching sections keeps capture active. The microphone status and **Stop** stay visible. Android Back returns to Live from other sections.
+While listening, opening the menu or switching sections keeps capture active. The microphone status and **Stop** stay visible. Android Back returns to Conversation from Learn, Phrases or Settings. Press Back again to reach Home.
 
 ## Setup shortcuts
 
@@ -40,7 +42,7 @@ When a known word appears in both the original and translation, tap its vocabula
 
 Tap **Listen** once. By default, leave Yakkie in the foreground. To switch apps, enable **Keep listening in other apps** in Settings before starting. Allow notifications, agree with everyone present and start listening with Yakkie open. The microphone stays active when switching apps or locking the screen. Tap **Stop** in the Android notification to end capture. This option resets on app restart. It captures speech continuously and sends short audio segments to your private gateway. The microphone level updates as you speak. A pause of about 0.84 seconds or six seconds of speech triggers translation. A number beside the spinner shows pending segments. Long sentences can split across cards. Background noise, overlapping voices and very short utterances can confuse recognition.
 
-The transcript follows new speech automatically. Drag back to hold your place while listening continues. Tap the floating **↓** above the replies or scroll back to the bottom to catch up and resume following. The transcript holds up to 160 recent lines. The top bar shows microphone status. **Common phrases** contains everyday phrases. Suggestions stay below the scrolling transcript. Playback temporarily mutes speech capture. The main **Listen** button starts or retries listening. When a gateway check fails, a warning stays above the conversation until dismissed or retried. Tap **Open settings** for diagnostics. A successful connection test verifies only the gateway and access token. **Stop** ends microphone capture and allows up to eight seconds for remaining translations. **Cancel** discards pending results. With background listening disabled, leaving the app stops capture and discards pending results. Audio already sent may still be processed. Temporary audio files are deleted after use. A slow or disconnected gateway can stop listening. Check **Your services → Test connection** and restart with **Listen**.
+The transcript follows new speech automatically. Drag back to hold your place while listening continues. Tap the floating **↓** above the replies or scroll back to the bottom to catch up and resume following. The transcript holds up to 160 recent lines. The top bar shows microphone status. **Common phrases** contains everyday phrases. Suggestions stay below the scrolling transcript. Playback temporarily mutes speech capture. The main **Listen** button starts or retries listening. When a gateway check fails, a warning stays above the conversation until dismissed or retried. Tap **Settings** for diagnostics. After a network failure, the warning checks for recovery up to three times without sending audio. The microphone stays off until you retry. A successful connection test verifies only the gateway and access token. **Stop** ends microphone capture and allows up to eight seconds for remaining translations. **Cancel** discards pending results. With background listening disabled, leaving the app stops capture and discards pending results. Audio already sent may still be processed. Temporary audio files are deleted after use. A slow or disconnected gateway can stop listening. Check **Your services → Test connection** and restart with **Listen**.
 
 ## Translate any conversation
 
@@ -56,7 +58,7 @@ Use the same controls at work, while travelling, in a shop or when catching up w
 
 ## Say something in your own words
 
-Tap the microphone at the bottom of the conversation. It says **Say something else** under suggested answers and **Say something** when there are no suggestions. This pauses live listening while you speak. Tap **Stop and translate** when ready. Yakkie sends the clip automatically at 30 seconds. **Discard** cancels the clip. If you were listening, Yakkie resumes when the app is in the foreground.
+Tap the microphone at the bottom of the conversation. It says **Say something else** under suggested answers and **Say something** when there are no suggestions. This pauses live listening while you speak. The recorder expands below the transcript. Tap **Translate** when ready. Yakkie sends the clip automatically at 30 seconds. **Cancel** discards the clip. If you were listening, Yakkie resumes when the app is in the foreground.
 
 For Hungarian, set **App language** to **English** and **From** to **Hungarian**. Speak in English. Your card shows the Hungarian, its approximate pronunciation and your English words. Tap the speaker to play it aloud or say the phrase yourself.
 
@@ -85,7 +87,7 @@ Tap the pin beside a translation or **Pin phrase** in Common phrases. English-to
 
 ## Learn without a connection
 
-- Open **Phrases** and choose a topic such as **Travel**. With Hungarian to English selected, each card shows Hungarian, a pronunciation guide and the English meaning. Auto uses the most recent supported language heard from others when you open the list. Tap a phrase to hear it. **Pin phrase** brings it back to the conversation. Tap **Live** or use Android Back to return.
+- Open **Phrases** and choose a topic such as **Travel**. With Hungarian to English selected, each card shows Hungarian, a pronunciation guide and the English meaning. Auto uses the most recent supported language heard from others when you open the list. Tap a phrase to hear it. **Pin phrase** brings it back to the conversation. Tap **Conversation** or use Android Back to return.
 - Long-press an empty area of the Android home screen, choose **Widgets** and find **Yakkie**. Drag **Word of the day**, **Lime** or **Paper** onto the screen. Resize using the handles. Tap the language codes to change the pair. Tap the speaker to hear the word.
 - If there is no sound, check media volume and install a Hungarian voice in Android’s text-to-speech settings. The widget requires a local voice.
 

@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import {
+  Mic,
   ChevronDown,
   ChevronUp,
   AudioLines,
@@ -31,6 +32,7 @@ import { gatewayUrl, sendClip } from "./clip";
 import type { Palette } from "./appearance";
 
 export type Reply = {
+  own?: boolean;
   text: string;
   language: number;
   hint?: string;
@@ -100,6 +102,7 @@ export const prompts = [
   ],
 ];
 type Props = {
+  onRetry: () => void;
   collapsed: boolean;
   onToggle: () => void;
   ask: Ask;
@@ -119,6 +122,7 @@ type Props = {
   block: (value: boolean) => void;
 };
 export function PracticeBar({
+  onRetry,
   collapsed,
   onToggle,
   ask,
@@ -142,7 +146,7 @@ export function PracticeBar({
   );
   const [message, note] = useState("");
   const { width, height } = useWindowDimensions();
-  const wide = width > height && width >= 600;
+  const wide = width > height && width >= 515;
   const p = prompts[ui],
     m = mic[ui],
     reply = queue[0],
@@ -265,26 +269,53 @@ export function PracticeBar({
     };
   }, []);
   const compact = collapsed && idle && !hiddenControls;
-  const tool = (Icon: typeof X, label: string, action: () => void) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={action}
-      style={{
-        alignItems: "center",
-        justifyContent: "center",
-        width: Icon === Headphones && !compact ? 74 : 44,
-        minHeight: 44,
-      }}
-    >
-      <Icon size={20} color={c.ink} />
-      {Icon === Headphones && !compact && (
-        <Text style={{ fontSize: 11, color: c.muted, textAlign: "center" }}>
-          {["Hear slowly", "Lassabban", "Más lento", "Au ralenti"][ui]}
-        </Text>
-      )}
-    </Pressable>
-  );
+  const tool = (Icon: typeof X, label: string, action: () => void) => {
+    const audio = Icon === Headphones || Icon === Volume2;
+    const primary = Icon === Volume2 && !compact;
+    const caption =
+      !compact &&
+      (audio || Icon === Mic) &&
+      (!wide || queue.length === 1) &&
+      (queue.length === 1 || !reply.own || width >= 425);
+    const color = primary ? c.onAccent : c.ink;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={action}
+        style={{
+          alignItems: "center",
+          justifyContent: "center",
+          flexDirection: wide ? "column" : "row",
+          gap: 4,
+          flex: caption ? 1 : undefined,
+          width: caption ? undefined : 44,
+          minWidth: 44,
+          minHeight: 44,
+          borderRadius: 12,
+          backgroundColor: primary ? c.accent : caption ? c.raised : undefined,
+          padding: 4,
+        }}
+      >
+        <Icon size={18} color={color} />
+        {caption && (
+          <Text
+            style={{
+              fontSize: 13,
+              fontWeight: "600",
+              flexShrink: 1,
+              textAlign: "center",
+              color,
+            }}
+          >
+            {Icon === Headphones
+              ? ["Hear", "Lassan", "Oír", "Écouter"][ui]
+              : label}
+          </Text>
+        )}
+      </Pressable>
+    );
+  };
   function dismiss() {
     void Speech.stop();
     dismissReplies(false);
@@ -300,6 +331,16 @@ export function PracticeBar({
     if (learn) remember(option.meaning);
     change([{ ...reply, ...option, pinned: true }, ...queue.slice(1)]);
   }
+  const slide = PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) =>
+      idle &&
+      !hiddenControls &&
+      Math.abs(g.dy) > 10 &&
+      Math.abs(g.dy) > 1.5 * Math.abs(g.dx),
+    onPanResponderRelease: (_, g) => {
+      if ((compact && g.dy < -22) || (!compact && g.dy > 22)) onToggle();
+    },
+  });
   const swipe = PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) =>
       idle &&
@@ -332,7 +373,7 @@ export function PracticeBar({
       }}
     >
       <X size={18} color={c.ink} />
-      {!compact && !wide && (
+      {!compact && !wide && !reply.own && (
         <Text style={{ color: c.ink }}>
           {["Dismiss", "Elvetés", "Descartar", "Fermer"][ui]}
         </Text>
@@ -372,12 +413,14 @@ export function PracticeBar({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-around",
-        flexWrap: "nowrap",
-        gap: 2,
+        flexWrap: "wrap",
+        gap: 5,
       }}
     >
       {playback}
-      {live ? null : idle || phase === "listening" ? (
+      {idle && reply.own ? (
+        tool(Mic, ["Retry", "Újra", "Reintentar", "Réessayer"][ui], onRetry)
+      ) : live ? null : idle || phase === "listening" ? (
         <Pressable
           accessibilityRole="button"
           onPress={() => (idle ? void begin() : void finish(true))}
@@ -435,8 +478,14 @@ export function PracticeBar({
         })}
     </View>
   );
-  const title =
-    reply.options && !reply.pinned
+  const title = reply.own
+    ? [
+        "Your translation",
+        "Saját fordítás",
+        "Tu traducción",
+        "Votre traduction",
+      ][ui]
+    : reply.options && !reply.pinned
       ? [
           "Suggested replies",
           "Javasolt válaszok",
@@ -459,53 +508,73 @@ export function PracticeBar({
       ][ui];
   const canToggle = idle && !hiddenControls;
   const header = (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <Pressable
-        accessibilityRole="button"
-        disabled={!canToggle}
-        accessibilityState={{ expanded: !compact, disabled: !canToggle }}
-        accessibilityLabel={
-          toggleLabel + " · " + title + (compact ? " · " + reply.text : "")
-        }
-        onPress={onToggle}
-        style={{
-          flex: 1,
-          minHeight: 44,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 7,
-        }}
-      >
-        {canToggle &&
-          (compact ? (
-            <ChevronUp size={21} color={c.green} />
-          ) : (
-            <ChevronDown size={21} color={c.green} />
-          ))}
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text
-            numberOfLines={1}
-            style={{ fontSize: 13, fontWeight: "700", color: c.green }}
-          >
-            {title}
-            {queue.length > 1 ? "  +" + (queue.length - 1) : ""}
-          </Text>
-          {compact ? (
-            <Text numberOfLines={1} style={{ fontSize: 15, color: c.ink }}>
-              {reply.text}
+    <View {...slide.panHandlers} style={{ gap: 4 }}>
+      {!wide && !compact && (
+        <View
+          style={{
+            backgroundColor: c.muted,
+            borderRadius: 3,
+            width: 38,
+            height: 4,
+            alignSelf: "center",
+          }}
+        />
+      )}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        <Pressable
+          accessibilityRole="button"
+          disabled={!canToggle}
+          accessibilityState={{ expanded: !compact, disabled: !canToggle }}
+          accessibilityLabel={
+            toggleLabel + " · " + title + (compact ? " · " + reply.text : "")
+          }
+          onPress={onToggle}
+          style={{
+            flex: 1,
+            minHeight: 44,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 7,
+          }}
+        >
+          {canToggle &&
+            (compact ? (
+              <ChevronUp size={21} color={c.green} />
+            ) : (
+              <ChevronDown size={21} color={c.green} />
+            ))}
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: compact ? 13 : 16,
+                fontWeight: "700",
+                color: compact ? c.green : c.ink,
+              }}
+            >
+              {title}
+              {queue.length > 1 ? "  +" + (queue.length - 1) : ""}
             </Text>
-          ) : (
-            options.length > 1 && (
-              <Text numberOfLines={1} style={{ fontSize: 12, color: c.muted }}>
-                ‹ {["Swipe for more", "Lapozz", "Desliza", "Balayez"][ui]} ·{" "}
-                {selected + 1}/{options.length} ›
+            {compact ? (
+              <Text numberOfLines={1} style={{ fontSize: 15, color: c.ink }}>
+                {reply.text}
               </Text>
-            )
-          )}
-        </View>
-      </Pressable>
-      {compact && playback}
-      {close}
+            ) : (
+              options.length > 1 && (
+                <Text
+                  numberOfLines={1}
+                  style={{ fontSize: 12, color: c.muted }}
+                >
+                  ‹ {["Swipe for more", "Lapozz", "Desliza", "Balayez"][ui]} ·{" "}
+                  {selected + 1}/{options.length} ›
+                </Text>
+              )
+            )}
+          </View>
+        </Pressable>
+        {compact && playback}
+        {close}
+      </View>
     </View>
   );
   const panel = {
@@ -533,12 +602,14 @@ export function PracticeBar({
     >
       {!wide && header}
       <View style={wide ? { flex: 1, gap: 3 } : { gap: 3 }}>
-        <Text
-          numberOfLines={1}
-          style={{ color: c.muted, fontSize: 12, fontWeight: "600" }}
-        >
-          {reply.question || languageNames[ui][reply.language]}
-        </Text>
+        {!reply.own && (
+          <Text
+            numberOfLines={1}
+            style={{ color: c.muted, fontSize: 12, fontWeight: "600" }}
+          >
+            {reply.question || languageNames[ui][reply.language]}
+          </Text>
+        )}
         <ScrollView
           key={reply.language + reply.text}
           contentContainerStyle={{ gap: 2 }}
@@ -550,7 +621,11 @@ export function PracticeBar({
         >
           <Text
             accessibilityLiveRegion="polite"
-            style={{ color: c.green, fontSize: 20, fontWeight: "700" }}
+            style={{
+              color: c.green,
+              fontSize: reply.own && !wide ? 24 : 20,
+              fontWeight: "700",
+            }}
           >
             {reply.text}
           </Text>
