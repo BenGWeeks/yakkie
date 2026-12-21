@@ -68,3 +68,11 @@ The optional `lightning.py` adapter has no public checkout route. No real wallet
 Call `issue(sats)` with a server-set price for a guest or supply `verified_npub` from the gateway's authenticated session. Never accept a client-supplied npub as proof of ownership. Return the invoice and random receipt to the device. Guest receipts are bearer credentials and need secure local storage. Reconcile the receipt using wallet-confirmed incoming payment details. Multiple payments accumulate per npub. Each guest receipt is separate. Use `balance` and `spend` with the verified npub or guest receipt. Pass a unique server-generated reference per charge, reused on retry. The ledger stores public keys, invoice identifiers, hashed receipts, amounts and charge references. Keep audio and transcripts out of billing data.
 
 Before activating Cloud, implement hosted checkout, guest receipt storage, invoice expiry, retries and metering. Verify against the actual wallet before accepting money. Self-hosted translation does not require payment.
+
+### Administration dashboard
+
+Use **Refresh status** after pairing a phone. Pairings appear newest first with opaque identifiers. Revoke one pairing or end all pairings and signed sessions. The latter also invalidates pending pairing codes. An approved signer can sign in again until you remove their public key. The separately configured gateway token remains valid.
+
+The private registry retains up to 20 access and configuration events with timestamps. To see service connectivity, start the gateway with `YAKKIE_SERVICE_STATUS=1` and the same private configuration directory as the portal. Only the latest timestamp and outcome for each service are stored. Refresh reads the registry without probing the services. A successful response can still contain a poor translation. Use **Clear history and service status** to delete both sets of metadata. These records exclude credentials, addresses, speech and transcripts.
+
+The Lightning calculator uses example amounts in the browser. Invoice creation stays disabled and the calculator has no connection to a wallet.

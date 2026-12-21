@@ -90,12 +90,81 @@
       display: block;
       margin-top: 10px;
     }
+    .summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .summary button,
+    .line button {
+      width: auto;
+      margin: 0;
+      padding: 10px 16px;
+    }
+    .summary button {
+      margin-left: auto;
+    }
+    .line {
+      padding: 12px 0;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #28354a;
+    }
+    small {
+      color: #b6c5d9;
+      display: block;
+    }
+    .failed {
+      color: #ffc56f;
+    }
+    button:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+    #history {
+      max-height: 300px;
+      overflow: auto;
+    }
     #host {
       overflow-wrap: anywhere;
     }
   </style>
   <h1><span>Yakkie</span> Gateway</h1>
+  <div class="summary">
+    <span id="overview" role="status">Loading access…</span>
+    <button class="secondary" id="refresh">Refresh status</button>
+  </div>
   <main>
+    <section>
+      <h2>Service status</h2>
+      <p>
+        Last observed responses. Refresh reads local results without sending
+        audio.
+      </p>
+      <div id="services"></div>
+      <details>
+        <summary>How status works</summary>
+        <p>
+          Enable YAKKIE_SERVICE_STATUS=1 on the gateway to save the last result
+          of each service call. A response confirms connectivity only. Older
+          results may reflect a previous configuration.
+        </p>
+      </details>
+    </section>
+    <section>
+      <h2>Paired phones</h2>
+      <p>Newest first. Refresh after scanning to identify the latest phone.</p>
+      <div id="phones"></div>
+      <button class="secondary" id="revoke">
+        Revoke all pairings and sessions
+      </button>
+      <output id="access"></output>
+    </section>
     <section>
       <h2>AI services</h2>
       <p>
@@ -175,7 +244,48 @@
         </div>
         <output id="notice"></output>
       </div>
-      <button class="secondary" id="revoke">Revoke all paired phones</button>
+    </section>
+    <section>
+      <h2>Recent activity</h2>
+      <p>Last 20 access and configuration events on this gateway.</p>
+      <div
+        id="history"
+        tabindex="0"
+        aria-label="Activity history"
+        role="region"
+      ></div>
+      <button class="secondary" id="clear">
+        Clear history and service status
+      </button>
+    </section>
+    <section>
+      <h2>Lightning · <span>Preview</span></h2>
+      <p>
+        Try a sample top-up. This calculator runs in the browser. No wallet is
+        connected and all balances are simulated.
+      </p>
+      <label
+        >Sample top-up in sats<input
+          type="number"
+          id="amount"
+          step="1"
+          min="1"
+          max="1000000"
+          value="100"
+          required
+      /></label>
+      <label
+        >Sample cost per translation in sats<input
+          type="number"
+          id="rate"
+          step="1"
+          min="1"
+          max="1000000"
+          value="2"
+          required
+      /></label>
+      <output id="estimate"></output>
+      <button disabled>Create invoice · unavailable</button>
     </section>
   </main>
   <script>
@@ -195,8 +305,106 @@
       if (!response.ok) throw Error();
       return response.json();
     }
+    function estimate() {
+      const amount = el("amount"),
+        rate = el("rate");
+      const count = Math.floor(amount.valueAsNumber / rate.valueAsNumber);
+      const rest = amount.valueAsNumber % rate.valueAsNumber;
+      el("estimate").textContent =
+        amount.validity.valid && rate.validity.valid
+          ? count +
+            (count === 1 ? " translation · " : " translations · ") +
+            rest +
+            (rest === 1 ? " sat left" : " sats left")
+          : "Enter whole numbers from 1 to 1,000,000.";
+    }
+    el("amount").oninput = el("rate").oninput = estimate;
+    estimate();
+    function line(parent, title, detail) {
+      const row = document.createElement("div"),
+        label = document.createElement("div");
+      row.className = "line";
+      label.textContent = title;
+      if (detail) {
+        const note = document.createElement("small");
+        note.textContent = detail;
+        label.append(note);
+      }
+      row.append(label);
+      el(parent).append(row);
+      return row;
+    }
+    const date = (ts) => new Date(ts * 1000).toLocaleString();
+    async function refresh() {
+      try {
+        const { phones, sessions, activity, services } =
+          await request("dashboard");
+        el("overview").textContent =
+          phones.length +
+          " paired · " +
+          sessions +
+          (sessions === 1
+            ? " active signed session"
+            : " active signed sessions");
+        el("services").replaceChildren();
+        for (const [id, name] of Object.entries({
+          STT: "Speech recognition",
+          TRANSLATE: "Translation",
+          DIARIZE: "Speaker identification",
+          OLLAMA: "Language model",
+        })) {
+          const result = services[id];
+          const row = line("services", name, result && date(result[0]));
+          const state = document.createElement("span");
+          state.textContent = !result
+            ? "No data"
+            : result[1]
+              ? "Responded"
+              : "Failed";
+          if (!result) state.style.color = "#b6c5d9";
+          else if (!result[1]) state.className = "failed";
+          row.append(state);
+        }
+        el("history").textContent = activity.length
+          ? ""
+          : "No recent activity.";
+        for (const [ts, action] of activity) line("history", action, date(ts));
+        el("phones").textContent = phones.length ? "" : "No paired phones.";
+        for (const alias of phones) {
+          const button = document.createElement("button");
+          button.className = "secondary";
+          button.textContent = "Revoke";
+          button.setAttribute("aria-label", "Revoke phone " + alias);
+          button.onclick = async () => {
+            if (!confirm("Revoke pairing " + alias + "?")) return;
+            try {
+              await request("revoke-phone", alias);
+              el("access").textContent = "Phone pairing revoked.";
+            } catch {
+              el("access").textContent = "Could not revoke this phone.";
+            }
+            await refresh();
+          };
+          line("phones", alias).append(button);
+        }
+      } catch {
+        el("overview").textContent =
+          "Status unavailable. Reopen the private portal link.";
+      }
+    }
+    el("refresh").onclick = refresh;
+    el("clear").onclick = async () => {
+      if (!confirm("Clear activity and service status?")) return;
+      try {
+        await request("clear-history");
+        await refresh();
+      } catch {
+        el("overview").textContent = "Could not clear history.";
+      }
+    };
     request("load")
       .then(({ settings, gateway, mode, approved }) => {
+        refresh();
         el("members").hidden = mode === "local";
         el("guest").hidden = mode === "nostr";
         el("keys").value = approved.join("\n");
@@ -208,7 +416,7 @@
       })
       .catch(
         () =>
-          (el("notice").textContent =
+          (el("overview").textContent =
             "Open the private link from the gateway terminal."),
       );
     el("approve").onclick = async () => {
@@ -220,6 +428,7 @@
       }
       try {
         await request("allow", list);
+        refresh();
         el("saved").textContent = "Access updated.";
       } catch {
         el("saved").textContent = "Check the public keys.";
@@ -229,6 +438,7 @@
       event.preventDefault();
       try {
         await request("save", Object.fromEntries(new FormData(form)));
+        refresh();
         el("status").textContent =
           "Saved. Restart the gateway to apply changes.";
       } catch {
@@ -248,6 +458,7 @@
       try {
         const end = Date.now() + 120000;
         const { link, qr } = await request("pair");
+        refresh();
         el("link").value = link;
         el("qr").src = "data:image/svg+xml;base64," + qr;
         el("panel").hidden = false;
@@ -283,9 +494,10 @@
       try {
         await request("revoke");
         clearCode();
-        alert("Paired phones disconnected.");
+        refresh();
+        el("access").textContent = "Pairings and sessions revoked.";
       } catch {
-        el("notice").textContent = "Could not revoke access.";
+        el("access").textContent = "Could not revoke access.";
       }
     };
   </script>
