@@ -446,16 +446,16 @@ export function LiveScreen({
   onLanguages: () => void;
   recorder: AudioRecorder;
   learn: (word: string, lang: number) => void;
-  label: (id: number) => string;
-  rename: (id: number, value: string) => void;
-  savedName: (id: number) => string;
+  label: (line: Line) => string;
+  rename: (line: Line, value: string) => void;
+  savedName: (line: Line) => string;
   lines: Line[];
   colors: Palette;
   ui: number;
   from: number;
   to: number;
 }) {
-  const [edit, setEdit] = useState<number | null>(null);
+  const [edit, setEdit] = useState<Line | null>(null);
   const [name, setName] = useState("");
   const l = liveCopy[ui],
     list = useRef<FlatList<Line>>(null),
@@ -815,16 +815,16 @@ export function LiveScreen({
                     fontWeight: "700",
                   }}
                 >
-                  {label(item.id)}
+                  {label(item)}
                 </Text>
                 {item.id >= 0 && !dictating && (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={copy[ui][3] + " · " + label(item.id)}
+                    accessibilityLabel={copy[ui][3] + " · " + label(item)}
                     style={{ padding: 10 }}
                     onPress={() => {
-                      setEdit(item.id);
-                      setName(savedName(item.id));
+                      setEdit(item);
+                      setName(savedName(item));
                     }}
                   >
                     <UserRoundPen size={17} color={c.muted} />

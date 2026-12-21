@@ -6,6 +6,7 @@ export type Line = {
   text: string;
   start: number;
   id: number;
+  clip?: number;
   translation?: string;
   reply?: string;
   language?: string;
