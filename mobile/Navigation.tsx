@@ -362,7 +362,7 @@ export function Learn({
     >
       <View style={{ paddingVertical: 10, gap: 4 }}>
         <Text style={{ color: c.ink, fontSize: 23, fontWeight: "800" }}>
-          {labels[ui][2]}
+          {labels[ui][3]}
         </Text>
         <LanguagePair
           color={c.muted}

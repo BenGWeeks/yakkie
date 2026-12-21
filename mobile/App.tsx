@@ -1167,7 +1167,6 @@ export default function App() {
                   </View>
                 ) : (
                   <View style={{ gap: 12 }}>
-                    {" "}
                     {denied && (
                       <Text
                         style={{ color: c.danger }}
