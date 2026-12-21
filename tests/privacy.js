@@ -16,6 +16,10 @@ const personal =
   /\/(?:home|Users)\/[^/\s]+\/|[a-z]:\\Users\\|[\w.+-]+@[\w-]+\.[a-z]{2,}\b|\b[\w-]+\.(?:lan|internal|local)\b/i;
 const reviewedImages = new Map(
   Object.entries({
+    "docs/screens/oldgap.jpg":
+      "67275be304c892c4269b777f0cd08458dbe60f2f1892453622c03fb2fd04bf56",
+    "docs/screens/newgap.jpg":
+      "481f098322dec09e4cc0e43de3e5f0f668491c476cf86e3ffbc9451a066f0bf4",
     "docs/screens/portalbefore.jpg":
       "0849d540ed60e0279740249f825eb80b12a39bf04112abe0e7a36543da29e56e",
     "docs/screens/portalafter.jpg":
