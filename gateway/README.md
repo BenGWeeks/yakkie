@@ -17,7 +17,7 @@ Supply configuration in the process environment outside the repository. Start wi
 
 Set `YAKKIE_ALLOWED_CLIENTS` to a comma-separated list of exact IPv4 source addresses as seen by the host, accounting for VPN source translation. Unlisted clients are dropped before the TLS handshake. If unset, any routable peer can reach authentication.
 
-Keep this single-user prototype private behind a VPN and firewall. Prefer a trusted TLS proxy forwarding only POST /clip to the loopback listener. The phone needs a trusted HTTPS certificate. Keep upstream connections on loopback or trusted HTTPS. Never expose raw AI services. Use existing models as some servers automatically download missing ones.
+Keep this single-user prototype private behind a VPN and firewall. Prefer a trusted TLS proxy forwarding POST /clip and POST /text to the loopback listener. Forward POST /pair for phone pairing and POST /session for signer access only when those features are enabled. The phone needs a trusted HTTPS certificate. Keep upstream connections on loopback or trusted HTTPS. Never expose raw AI services. Use existing models as some servers automatically download missing ones.
 
 After obtaining consent, send one multipart request with a bearer token and Content-Length. Include a file field named `file`, a source `from` and a target `to`. Use en, hu, es or fr. Only the source accepts auto. Maximum 60 seconds and 12 MiB per request. Concurrent requests receive a busy response. The gateway uses an anonymous temporary file while decoding. Review retention settings on all upstream services.
 
@@ -47,7 +47,7 @@ Replace the example origin with the exact phone-facing HTTPS origin, including a
 1. Open the private URL printed in the terminal on the same machine. It grants administrator access. Do not forward this port, log that URL or publish the portal. Stop it after setup.
 2. Supply all three upstream URLs. Saved values override matching environment variables on gateway startup. Optional blank fields use environment defaults. Keep credentials, client allowlists and TLS files in the service environment.
 3. Start or restart the gateway with `.venv/bin/python gateway/server.py`. A TLS proxy must forward the required POST routes without logging authorization headers. Keep the same network restrictions as the clip endpoint.
-4. Use **Create pairing code** or **Invite a guest**. Each new code replaces the previous pending code. Anyone holding the one-use link can claim it within two minutes. Prefer the in-app scanner. A device token remains valid until revoked. **Revoke all paired phones** clears device tokens, pending tickets and signed sessions, leaving the separate environment token unchanged.
+4. Use **Create pairing code** or **Invite a guest**. Each new code replaces the previous pending code. Anyone holding the one-use link can claim it within two minutes. Prefer the in-app scanner. A device token remains valid until revoked. **Revoke all pairings and sessions** clears device tokens, pending tickets and signed sessions, leaving the separate environment token unchanged.
 
 ### Access modes
 
@@ -68,3 +68,11 @@ The optional `lightning.py` adapter has no public checkout route. No real wallet
 Call `issue(sats)` with a server-set price for a guest or supply `verified_npub` from the gateway's authenticated session. Never accept a client-supplied npub as proof of ownership. Return the invoice and random receipt to the device. Guest receipts are bearer credentials and need secure local storage. Reconcile the receipt using wallet-confirmed incoming payment details. Multiple payments accumulate per npub. Each guest receipt is separate. Use `balance` and `spend` with the verified npub or guest receipt. Pass a unique server-generated reference per charge, reused on retry. The ledger stores public keys, invoice identifiers, hashed receipts, amounts and charge references. Keep audio and transcripts out of billing data.
 
 Before activating Cloud, implement hosted checkout, guest receipt storage, invoice expiry, retries and metering. Verify against the actual wallet before accepting money. Self-hosted translation does not require payment.
+
+### Administration dashboard
+
+Use **Refresh status** after pairing a phone. Pairings appear newest first with opaque identifiers. Revoke one pairing or end all pairings and signed sessions. The latter also invalidates pending pairing codes. An approved signer can sign in again until you remove their public key. The separately configured gateway token remains valid.
+
+The private registry retains up to 20 access and configuration events with timestamps. To see service connectivity, start the gateway with `YAKKIE_SERVICE_STATUS=1` and the same private configuration directory as the portal. Only the latest timestamp and outcome for each service are stored. Refresh reads the registry without probing the services. A successful response can still contain a poor translation. Use **Clear history and service status** to delete both sets of metadata. These records exclude credentials, addresses, speech and transcripts.
+
+The Lightning calculator uses example amounts in the browser. Invoice creation stays disabled and the calculator has no connection to a wallet.

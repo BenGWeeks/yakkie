@@ -59,7 +59,13 @@ class Portal(BaseHTTPRequestHandler):
                 return self.reply(200, {"settings": registry.settings(), "gateway": self.server.gateway,
                                         "mode": os.getenv("YAKKIE_ACCESS", "local"),
                                         "approved": registry.allowed()})
-            if self.path == "/save":
+            if self.path == "/dashboard":
+                return self.reply(200, registry.dashboard())
+            if self.path == "/revoke-phone":
+                registry.revoke_phone(data)
+            elif self.path == "/clear-history":
+                registry.clear_history()
+            elif self.path == "/save":
                 registry.save(data)
             elif self.path == "/allow" and os.getenv("YAKKIE_ACCESS") in ("mixed","nostr"):
                 registry.set_allowed(data)

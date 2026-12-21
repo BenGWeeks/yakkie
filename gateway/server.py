@@ -39,7 +39,21 @@ class NoRedirect(HTTPRedirectHandler):
 client = build_opener(ProxyHandler({}), NoRedirect())
 
 
+observations = None
+
+
 def post(service, payload, mime="application/json", timeout=40):
+    ok = False
+    try:
+        result = _post(service, payload, mime, timeout)
+        ok = True
+        return result
+    finally:
+        if observations:
+            observations.observe(service, ok)
+
+
+def _post(service, payload, mime, timeout):
     body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
     url = os.environ["YAKKIE_" + service + "_URL"]
     if not url.startswith(("http://", "https://")):
@@ -69,6 +83,8 @@ def transcribe(wav, **fields):
                         and isinstance(data.get("segments"), list)
                         and all(isinstance(seg, dict) and isinstance(seg.get("text"), str)
                                 and 0 <= seg["start"] < seg["end"] <= 61 for seg in data["segments"])):
+                    if observations:
+                        observations.observe("STT", True)
                     return data
         except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
             pass
@@ -422,10 +438,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    global observations
     registry = None
     if os.getenv("YAKKIE_CONFIG_DIR"):
         from pairing import Registry
         registry = Registry(os.environ["YAKKIE_CONFIG_DIR"])
+        if os.getenv("YAKKIE_SERVICE_STATUS") == "1":
+            observations = registry
         for field, value in registry.settings().items():
             os.environ["YAKKIE_" + field] = value
     mode = os.getenv("YAKKIE_ACCESS", "local")
