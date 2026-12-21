@@ -12,6 +12,7 @@ import { phrasePair } from "./phrasePair";
 import { LanguagePair } from "./LanguagePair";
 import { Jump, useScrollGap } from "./Jump";
 import { Original } from "./Original";
+import { withTips } from "./vocabulary";
 import { Keyword } from "./Keyword";
 import { SignIn } from "./SignIn";
 import { Pair } from "./Pair";
@@ -343,7 +344,7 @@ export default function App() {
     if (line.id < 0) return t[2];
     const name = names[speakerKey(line)];
     if (name) return name;
-    if (line.clip === undefined) return t[1] + " " + (line.id + 1);
+    if (typeof line.clip !== "number") return t[1] + " " + (line.id + 1);
     if (line.solo)
       return ["Unidentified", "Ismeretlen", "Sin identificar", "Non identifié"][
         ui
@@ -430,7 +431,8 @@ export default function App() {
     const timer = setTimeout(() => c.abort(), 90000);
     try {
       const next = await job(c.signal);
-      if (pending.current === c && !c.signal.aborted) L(next);
+      if (pending.current === c && !c.signal.aborted)
+        L(next === lines ? next : withTips([], next, from, ui, codes));
     } catch {
       if (pending.current === c) H(true);
     } finally {
@@ -569,7 +571,10 @@ export default function App() {
           ...line,
           start: start + line.start,
         }));
-        return [...previous, ...fresh].slice(-160);
+        return [
+          ...previous,
+          ...withTips(previous, fresh, from, ui, codes),
+        ].slice(-160);
       });
     },
     done: (reply) => {
@@ -1255,6 +1260,9 @@ export default function App() {
                         style={[
                           s.card,
                           {
+                            paddingVertical: 6,
+                            paddingHorizontal: 11,
+                            gap: 2,
                             borderLeftWidth: 3,
                             borderLeftColor: speakerColor(
                               c,
@@ -1321,7 +1329,6 @@ export default function App() {
                         <Keyword
                           learn={learnWord}
                           line={line}
-                          from={from}
                           ui={ui}
                           colors={c}
                           play={play}
@@ -1406,8 +1413,7 @@ export default function App() {
                                   {button(label({ id }), () => assign(id))}
                                 </View>
                               ))}
-                              {available >= 0 &&
-                                button(t[18], () => assign(available))}
+                              {button(t[18], () => assign(available))}
                               {button(t[2], () => assign(-1))}
                             </View>
                           </View>
@@ -1951,7 +1957,7 @@ export default function App() {
               <View style={s.inline}>
                 <Image source={yak} style={{ width: 40, height: 40 }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.title}>Yakkie 0.2.30</Text>
+                  <Text style={s.title}>Yakkie 0.2.31</Text>
                   <Text style={s.sub}>
                     {
                       [

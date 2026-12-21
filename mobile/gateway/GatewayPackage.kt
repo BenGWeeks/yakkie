@@ -28,7 +28,11 @@ class GatewayModule(private val context: ReactApplicationContext) : ReactContext
     private val calls = ConcurrentHashMap<String, Call>()
 
     private val live = LiveAudio(context)
-    @ReactMethod fun startLive(session: String, background:Boolean,title:String,label:String,promise: Promise) = live.start(session,background,title,label,promise)
+    private var conversation = ""
+    @ReactMethod fun startLive(session: String, background:Boolean,title:String,label:String,promise: Promise) {
+        conversation = java.util.UUID.randomUUID().toString()
+        live.start(session,background,title,label,promise)
+    }
     @ReactMethod fun stopLive(session: String, flush: Boolean, promise: Promise) = live.stop(session, flush, promise)
     @ReactMethod fun muteLive(session: String, muted: Boolean, promise: Promise) = live.mute(session, muted, promise)
 
@@ -71,7 +75,10 @@ class GatewayModule(private val context: ReactApplicationContext) : ReactContext
                     .addFormDataPart("file", "clip.${file.extension}", file.asRequestBody(mime.toMediaType()))
                     .addFormDataPart("from", from).addFormDataPart("to", to).build()
             }
-            val request = Request.Builder().url(address).header("Authorization", if (login) "Nostr $token" else "Bearer $token").apply { if (reply.isNotEmpty()) header("X-Yakkie-Reply", reply) }.apply { if(style.isNotEmpty()) header("X-Yakkie-Style", style) }.post(form).build()
+            val request = Request.Builder().url(address).header("Authorization", if (login) "Nostr $token" else "Bearer $token").apply { if (reply.isNotEmpty()) header("X-Yakkie-Reply", reply) }.apply { if (style.isNotEmpty()) {
+                header("X-Yakkie-Style", style)
+                if (conversation.isNotEmpty()) header("X-Yakkie-Conversation", conversation)
+            } }.post(form).build()
             require(request.url.isHttps)
             val call = client
                 .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)

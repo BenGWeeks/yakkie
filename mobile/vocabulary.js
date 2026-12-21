@@ -175,3 +175,24 @@ export function keyword(text, translation, language, ui) {
   if (id !== undefined)
     return { word: words[id][language], meaning: words[id][ui] };
 }
+
+// Decide once as each line arrives. Scrolling, trimming history and stopping
+// listening must not move a tip to a different card.
+export function withTips(previous, incoming, from, ui, codes) {
+  const recent = previous.slice(-30).map((line) => line.tip?.key);
+  return incoming.map((line) => {
+    const lang = line.language ? codes.indexOf(line.language) : from;
+    let tip;
+    if (!line.reply) {
+      for (const id of matchedWords(line.text, line.translation, lang, ui)) {
+        const key = lang + ":" + normalized[id][lang];
+        if (recent.includes(key)) continue;
+        tip = { id, lang, key };
+        break;
+      }
+    }
+    recent.push(tip?.key);
+    if (recent.length > 30) recent.shift();
+    return { ...line, tip };
+  });
+}

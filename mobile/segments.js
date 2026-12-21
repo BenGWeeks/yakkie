@@ -33,17 +33,24 @@ export function hud(name, caption, reply, side) {
 }
 
 // Diarization IDs only identify voices within one gateway response.
-export const speakerLimit = 10;
 
 export function clipSpeakers(lines, clip) {
+  const scope = lines[0]?.voiceScope;
+  if (
+    clip !== undefined &&
+    typeof scope === "string" &&
+    /^[a-f0-9]{32}$/.test(scope) &&
+    lines.every(
+      (line) =>
+        line.voiceScope === scope &&
+        Number.isSafeInteger(line.id) &&
+        line.id >= -1,
+    )
+  )
+    return lines.map((line) => ({ ...line, clip: scope, solo: false }));
   const slots = new Map();
   for (const line of lines) {
-    if (
-      Number.isSafeInteger(line.id) &&
-      line.id >= 0 &&
-      slots.size < speakerLimit &&
-      !slots.has(line.id)
-    )
+    if (Number.isSafeInteger(line.id) && line.id >= 0 && !slots.has(line.id))
       slots.set(line.id, slots.size);
   }
   const solo = clip !== undefined && slots.size === 1;
@@ -61,6 +68,8 @@ export function speakerKey(line) {
 }
 
 export function freeSpeaker(ids) {
-  for (let i = 0; i < speakerLimit; i++) if (!ids.includes(i)) return i;
-  return -1;
+  const taken = new Set(ids);
+  let i = 0;
+  while (taken.has(i)) i++;
+  return i;
 }
