@@ -1,3 +1,4 @@
+import { clipSpeakers, speakerKey, freeSpeaker } from "./segments";
 import { Composer, typeLabel } from "./Composer";
 import { Keyboard as TypeIcon } from "lucide-react-native";
 import Home from "./Home";
@@ -196,7 +197,8 @@ export default function App() {
   }, [tab, inlineReply, practising, typing]);
   const [lines, L] = useState<Line[]>([]),
     [sample, D] = useState(false);
-  const [names, N] = useState<Record<number, string>>({}),
+  const clipNumber = useRef(0);
+  const [names, N] = useState<Record<string, string>>({}),
     [editing, E] = useState(-1),
     [name, A] = useState("");
   const [busy, B] = useState(false),
@@ -323,8 +325,39 @@ export default function App() {
   }
   const languages = languageNames[ui];
 
-  function label(id: number) {
-    return id < 0 ? t[2] : names[id] || t[1] + " " + (id + 1);
+  function savedName(line: Line) {
+    return names[speakerKey(line)] || "";
+  }
+  function rename(line: Line, value: string) {
+    const active = new Set(lines.map(speakerKey));
+    N((previous) => ({
+      ...Object.fromEntries(
+        Object.entries(previous).filter(
+          ([key]) => !key.includes(":") || active.has(key),
+        ),
+      ),
+      [speakerKey(line)]: value.trim(),
+    }));
+  }
+  function label(line: Pick<Line, "id" | "clip" | "solo">) {
+    if (line.id < 0) return t[2];
+    const name = names[speakerKey(line)];
+    if (name) return name;
+    if (line.clip === undefined) return t[1] + " " + (line.id + 1);
+    if (line.solo)
+      return ["Unidentified", "Ismeretlen", "Sin identificar", "Non identifié"][
+        ui
+      ];
+    return (
+      [
+        "Voice in clip",
+        "Hang a részletben",
+        "Voz del fragmento",
+        "Voix de l’extrait",
+      ][ui] +
+      " " +
+      (line.id + 1)
+    );
   }
   function button(
     text: string,
@@ -528,14 +561,13 @@ export default function App() {
         hear(turn, from, to);
         offerLive(turn);
       }
+      const scoped = clipSpeakers(turn, ++clipNumber.current);
       L((previous) => {
         const last = previous.at(-1);
         const start = last ? Math.max(last.start, offset) : offset;
-        const baseId = 1 + Math.max(-1, ...previous.map((x) => x.id));
-        const fresh = turn.map((line) => ({
+        const fresh = scoped.map((line: Line) => ({
           ...line,
           start: start + line.start,
-          id: line.id < 0 ? -1 : line.id + baseId,
         }));
         return [...previous, ...fresh].slice(-160);
       });
@@ -716,7 +748,7 @@ export default function App() {
           A("");
           hear(next, from, to);
           offerReplies(next, from);
-          return next;
+          return clipSpeakers(next, undefined);
         });
       }
     } catch {
@@ -753,9 +785,18 @@ export default function App() {
       H(true);
     }
   }
-  const ids = [...new Set(lines.map((l) => l.id).filter((id) => id >= 0))];
+  const ids = [
+    ...new Set(
+      lines.filter((l) => l.clip === undefined && l.id >= 0).map((l) => l.id),
+    ),
+  ];
+  const available = freeSpeaker([...ids, ...Object.keys(names).map(Number)]);
   function assign(id: number) {
-    L(lines.map((line, j) => (j === editing ? { ...line, id } : line)));
+    L(
+      lines.map((line, j) =>
+        j === editing ? { ...line, id, clip: undefined, solo: false } : line,
+      ),
+    );
     E(-1);
     A("");
   }
@@ -1102,10 +1143,8 @@ export default function App() {
               openMenu={openMenu}
               learn={learnWord}
               label={label}
-              savedName={(id) => names[id] || ""}
-              rename={(id, value) =>
-                N((previous) => ({ ...previous, [id]: value.trim() }))
-              }
+              savedName={savedName}
+              rename={rename}
               live={live}
               dictating={inlineReply || replyAfter}
               recording={recording}
@@ -1217,7 +1256,10 @@ export default function App() {
                           s.card,
                           {
                             borderLeftWidth: 3,
-                            borderLeftColor: speakerColor(c, line.id),
+                            borderLeftColor: speakerColor(
+                              c,
+                              line.solo ? -1 : line.id,
+                            ),
                             borderTopLeftRadius: 5,
                             borderBottomLeftRadius: 5,
                           },
@@ -1236,7 +1278,7 @@ export default function App() {
                             }}
                             onPress={() => {
                               E(editing === i ? -1 : i);
-                              A(names[line.id] || "");
+                              A(savedName(line));
                             }}
                           >
                             <View
@@ -1244,18 +1286,24 @@ export default function App() {
                                 width: 10,
                                 height: 10,
                                 borderRadius: 5,
-                                backgroundColor: speakerColor(c, line.id),
+                                backgroundColor: speakerColor(
+                                  c,
+                                  line.solo ? -1 : line.id,
+                                ),
                               }}
                             />
                             <Text
                               style={{
-                                color: speakerColor(c, line.id),
+                                color: speakerColor(
+                                  c,
+                                  line.solo ? -1 : line.id,
+                                ),
                                 fontWeight: "600",
                                 fontSize: 15,
                                 flexShrink: 1,
                               }}
                             >
-                              {label(line.id)}
+                              {label(line)}
                             </Text>
                             <UserRoundPen color={c.muted} size={16} />
                           </Pressable>
@@ -1343,7 +1391,7 @@ export default function App() {
                                 {button(
                                   t[4],
                                   () => {
-                                    N({ ...names, [line.id]: name.trim() });
+                                    rename(line, name);
                                     E(-1);
                                     A("");
                                   },
@@ -1355,18 +1403,11 @@ export default function App() {
                             <View style={s.row}>
                               {ids.map((id) => (
                                 <View key={id}>
-                                  {button(label(id), () => assign(id))}
+                                  {button(label({ id }), () => assign(id))}
                                 </View>
                               ))}
-                              {button(t[18], () =>
-                                assign(
-                                  Math.max(
-                                    -1,
-                                    ...ids,
-                                    ...Object.keys(names).map(Number),
-                                  ) + 1,
-                                ),
-                              )}
+                              {available >= 0 &&
+                                button(t[18], () => assign(available))}
                               {button(t[2], () => assign(-1))}
                             </View>
                           </View>
@@ -1910,7 +1951,7 @@ export default function App() {
               <View style={s.inline}>
                 <Image source={yak} style={{ width: 40, height: 40 }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.title}>Yakkie 0.2.28</Text>
+                  <Text style={s.title}>Yakkie 0.2.30</Text>
                   <Text style={s.sub}>
                     {
                       [

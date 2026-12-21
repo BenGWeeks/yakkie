@@ -446,16 +446,16 @@ export function LiveScreen({
   onLanguages: () => void;
   recorder: AudioRecorder;
   learn: (word: string, lang: number) => void;
-  label: (id: number) => string;
-  rename: (id: number, value: string) => void;
-  savedName: (id: number) => string;
+  label: (line: Line) => string;
+  rename: (line: Line, value: string) => void;
+  savedName: (line: Line) => string;
   lines: Line[];
   colors: Palette;
   ui: number;
   from: number;
   to: number;
 }) {
-  const [edit, setEdit] = useState<number | null>(null);
+  const [edit, setEdit] = useState<Line | null>(null);
   const [name, setName] = useState("");
   const l = liveCopy[ui],
     list = useRef<FlatList<Line>>(null),
@@ -790,7 +790,7 @@ export function LiveScreen({
                 borderRadius: 16,
                 marginVertical: cardMargin,
                 borderLeftWidth: 3,
-                borderLeftColor: speakerColor(c, item.id),
+                borderLeftColor: speakerColor(c, item.solo ? -1 : item.id),
                 borderTopLeftRadius: 5,
                 borderBottomLeftRadius: 5,
                 gap: 6,
@@ -801,7 +801,7 @@ export function LiveScreen({
               >
                 <View
                   style={{
-                    backgroundColor: speakerColor(c, item.id),
+                    backgroundColor: speakerColor(c, item.solo ? -1 : item.id),
                     width: 7,
                     height: 7,
                     borderRadius: 4,
@@ -809,22 +809,22 @@ export function LiveScreen({
                 />
                 <Text
                   style={{
-                    color: speakerColor(c, item.id),
+                    color: speakerColor(c, item.solo ? -1 : item.id),
                     flex: 1,
                     fontSize: 13,
                     fontWeight: "700",
                   }}
                 >
-                  {label(item.id)}
+                  {label(item)}
                 </Text>
                 {item.id >= 0 && !dictating && (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={copy[ui][3] + " · " + label(item.id)}
+                    accessibilityLabel={copy[ui][3] + " · " + label(item)}
                     style={{ padding: 10 }}
                     onPress={() => {
-                      setEdit(item.id);
-                      setName(savedName(item.id));
+                      setEdit(item);
+                      setName(savedName(item));
                     }}
                   >
                     <UserRoundPen size={17} color={c.muted} />
