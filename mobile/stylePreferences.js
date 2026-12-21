@@ -1,16 +1,26 @@
 export const styles = ["brief", "warm", "playful", "curious"];
 export function classify(value) {
-  const text = value.trim().toLowerCase();
+  const text = value
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "");
   if (
-    /\b(joke|funny|haha|hilarious|kidding|laugh|lol|cheeky|hilarious)\b|😂|🤣/.test(
+    /\b(joke|funny|haha|hilarious|kidding|laugh|lol|cheeky|vicc|vicces|broma|jaja|chiste|blague|mdr|drole)\b|😂|🤣/.test(
       text,
     )
   )
     return "playful";
-  if (/\?|^(what|why|how|can|where|when|which|who)\b/.test(text))
+  if (
+    /\?|^(what|why|how|can|where|when|which|who|miert|hol|hogyan|mikor|quien|como|cuando|donde|comment|pourquoi|quand|ou)\b/.test(
+      text,
+    )
+  )
     return "curious";
   if (
-    /\b(please|thank|thanks|love|nice|wonderful|great|glad)\b/.test(text) ||
+    /\b(please|thank|thanks|love|nice|wonderful|great|glad|koszonom|koszi|szivesen|gracias|por favor|merci|volontiers)\b/.test(
+      text,
+    ) ||
     text.endsWith("!")
   )
     return "warm";

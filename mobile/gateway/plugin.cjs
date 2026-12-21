@@ -48,6 +48,7 @@ module.exports = (config) => {
       for (const name of [
         "GatewayPackage.kt",
         "Amber.kt",
+        "Headphones.kt",
         "LiveAudio.kt",
         "ListeningService.kt",
       ])

@@ -1,3 +1,5 @@
+import { Composer, typeLabel } from "./Composer";
+import { Keyboard as TypeIcon } from "lucide-react-native";
 import Home from "./Home";
 import Warning from "./Warning";
 import { Modal, PanResponder } from "react-native";
@@ -157,6 +159,7 @@ export default function App() {
     }),
     [to, T] = useState(() => readLanguage("target")),
     [tab, selectTab] = useState<Tab>("home");
+  const [typing, setTyping] = useState(false);
   const [practising, block] = useState(false);
   const settings = tab === "settings";
   const [drawer, showDrawer] = useState(false);
@@ -174,11 +177,15 @@ export default function App() {
     if (tab === "home" || (tab === "live" && (inlineReply || practising)))
       return;
     const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (typing) {
+        setTyping(false);
+        return true;
+      }
       selectTab(tab === "live" ? "home" : "live");
       return true;
     });
     return () => listener.remove();
-  }, [tab, inlineReply, practising]);
+  }, [tab, inlineReply, practising, typing]);
   const [lines, L] = useState<Line[]>([]),
     [sample, D] = useState(false);
   const [names, N] = useState<Record<number, string>>({}),
@@ -687,7 +694,7 @@ export default function App() {
                   ? hungarianGuide(text)
                   : undefined,
             };
-            if (ui === 0) remember(item.meaning);
+            remember(item.meaning);
             const rest = queue.filter(
               (q) => q.language !== destination || q.text !== text,
             );
@@ -1090,6 +1097,9 @@ export default function App() {
               openMenu={openMenu}
               learn={learnWord}
               label={label}
+              rename={(id, value) =>
+                N((previous) => ({ ...previous, [id]: value.trim() }))
+              }
               live={live}
               dictating={inlineReply || replyAfter}
               recording={recording}
@@ -1379,8 +1389,11 @@ export default function App() {
                 )}
             </View>
           )}
-          {!!queue.length && !inlineReply && !replyAfter && (
+          {!typing && !!queue.length && !inlineReply && !replyAfter && (
             <PracticeBar
+              hearReply={
+                live.state === "listening" ? live.hearReply : undefined
+              }
               onRetry={() =>
                 live.state === "listening" ? live.stop(true) : start(true)
               }
@@ -1875,7 +1888,7 @@ export default function App() {
               <View style={s.inline}>
                 <Image source={yak} style={{ width: 40, height: 40 }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.title}>Yakkie 0.2.24</Text>
+                  <Text style={s.title}>Yakkie 0.2.25</Text>
                   <Text style={s.sub}>
                     {
                       [
@@ -1898,7 +1911,40 @@ export default function App() {
           !inlineReply &&
           !replyAfter &&
           live.state !== "connecting" &&
-          live.state !== "finishing" && (
+          live.state !== "finishing" &&
+          (typing ? (
+            <Composer
+              ui={ui}
+              destination={destination}
+              colors={c}
+              token={token}
+              base={base}
+              certificate={certificate}
+              close={() => setTyping(false)}
+              done={(text, meaning) => {
+                remember(meaning);
+                changeQueue((q) => [
+                  {
+                    own: true,
+                    text,
+                    meaning,
+                    language: destination,
+                    hint:
+                      destination === 1 && ui === 0
+                        ? hungarianGuide(text)
+                        : undefined,
+                  },
+                  ...q
+                    .filter(
+                      (r) => r.text !== text || r.language !== destination,
+                    )
+                    .slice(0, 2),
+                ]);
+                setCollapsed(false);
+                setTyping(false);
+              }}
+            />
+          ) : (
             <View
               style={{
                 flexDirection: "row",
@@ -1910,6 +1956,14 @@ export default function App() {
                 backgroundColor: queue.length ? c.surface : c.bg,
               }}
             >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={typeLabel[ui]}
+                style={s.icon}
+                onPress={() => setTyping(true)}
+              >
+                <TypeIcon size={22} color={c.green} />
+              </Pressable>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={sayLabel}
@@ -1977,7 +2031,7 @@ export default function App() {
                 <BookOpen size={22} color={c.green} />
               </Pressable>
             </View>
-          )}
+          ))}
         {expandedLanguages && (
           <Modal
             transparent

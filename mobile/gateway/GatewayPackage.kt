@@ -19,7 +19,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.asRequestBody
 
 class GatewayPackage : ReactPackage {
-    override fun createNativeModules(context: ReactApplicationContext) = listOf<NativeModule>(GatewayModule(context), Amber(context))
+    override fun createNativeModules(context: ReactApplicationContext) = listOf<NativeModule>(GatewayModule(context), Amber(context), Headphones(context))
     override fun createViewManagers(context: ReactApplicationContext) = emptyList<ViewManager<*, *>>()
 }
 
@@ -63,7 +63,7 @@ class GatewayModule(private val context: ReactApplicationContext) : ReactContext
                 client.sslSocketFactory(tls.socketFactory, manager)
                     .certificatePinner(CertificatePinner.Builder().add(HttpUrl.Builder().scheme("https").host(java.net.URL(address).host).build().host, CertificatePinner.pin(cert)).build())
             }
-            val form = if (uri.isEmpty()) ByteArray(0).toRequestBody() else {
+            val form = if (address.endsWith("/text")) uri.toRequestBody("application/json".toMediaType()) else if (uri.isEmpty()) ByteArray(0).toRequestBody() else {
                 val file = File(requireNotNull(Uri.parse(uri).path)).canonicalFile
                 require(file.startsWith(context.cacheDir.canonicalFile) && file.extension in setOf("m4a", "wav"))
                 val mime = if (file.extension == "wav") "audio/wav" else "audio/mp4"
