@@ -1,0 +1,26 @@
+{
+  "name": "yakkie",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "axe-core": "4.14.1",
+    "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-security": "4.2.1",
+    "globals": "17.15.0",
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.76.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "browser": "node tests/browser.js",
+    "lint": "eslint website mobile tests eslint.config.js",
+    "format": "prettier --check . \"!mobile/android/**\" \"!mobile/ios/**\"",
+    "privacy": "node tests/privacy.js",
+    "build": "npm --prefix website run build && node tests/build.js",
+    "audit": "npm audit --audit-level=high && npm --prefix website audit --audit-level=high && npm --prefix mobile audit --audit-level=high"
+  }
+}

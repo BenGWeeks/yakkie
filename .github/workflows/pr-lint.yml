@@ -1,0 +1,20 @@
+name: PR lint
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+permissions: {}
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate title and description
+        run: |
+          node <<'NODE'
+          const {pull_request: pr} = JSON.parse(require("node:fs").readFileSync(process.env.GITHUB_EVENT_PATH,"utf8"))
+          if (!/^(feat|fix|docs|chore|refactor|perf|build|ci|test|style|revert)(\([^)]+\))?!?: \S/.test(pr.title)) {
+            throw Error("Use a conventional title such as feat(mobile): label speakers")
+          }
+          const body = (pr.body || "").replace(/<!--[\s\S]*?-->/g, "").replace(/^(?:#|[-*] \[).*$/gm,"").trim()
+          if (!body) throw Error("Describe the change and how you tested it")
+          NODE

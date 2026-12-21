@@ -1,0 +1,10 @@
+<resources>
+    <string name="yak_widget_label">Word of the day</string>
+    <string name="yak_say">Listen</string>
+    <string name="yak_learn">Change learning language</string>
+    <string name="yak_translate">Change translation language</string>
+    <string name="yak_missing">Install an offline voice for</string>
+    <string name="yak_change">Tap a language to change it</string>
+    <string name="yak_widget_label_lime">Word of the day · Lime</string>
+    <string name="yak_widget_label_paper">Word of the day · Paper</string>
+</resources>

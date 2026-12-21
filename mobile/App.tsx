@@ -1,0 +1,2161 @@
+import { serviceWarning } from "./serviceStatus";
+import { hear, heard } from "./heard";
+import { Drawer, MenuButton, Learn, type Tab } from "./Navigation";
+import { BackHandler } from "react-native";
+import { phrasePair } from "./phrasePair";
+import { LanguagePair } from "./LanguagePair";
+import { Jump, useScrollGap } from "./Jump";
+import { Original } from "./Original";
+import { Keyword } from "./Keyword";
+import { SignIn } from "./SignIn";
+import { Pair } from "./Pair";
+import { setupLink, setupFile, pairLink } from "./setupLink";
+import { Linking, PermissionsAndroid, Platform } from "react-native";
+import { useConnection } from "./connection";
+import { useDialog } from "./Dialog";
+import {
+  learningEnabled,
+  remember,
+  resetStyle,
+  style as replyStyle,
+} from "./learning";
+import { rank } from "./stylePreferences";
+import {
+  relevantOptions,
+  dismissalHistory,
+  advanceReplies,
+  isQuestion,
+  conversationReplies,
+} from "./practice";
+import { microphonePermission } from "./microphone";
+import { useLive, LiveScreen, supportsLive, liveCopy } from "./Live";
+import { Diagnostics } from "./Diagnostics";
+import { PracticeBar, prompts, type Reply } from "./PracticeBar";
+import { pinFirst, hungarianGuide, questionReplies } from "./practice";
+import yak from "./assets/yak.png";
+import { Image, StatusBar, ActivityIndicator } from "react-native";
+import { useAppearance, speakerColor, type Palette } from "./appearance";
+import { Phrases } from "./Phrases";
+import {
+  RecordingPresets,
+  setAudioModeAsync,
+  useAudioRecorder,
+} from "expo-audio";
+import { File, Paths } from "expo-file-system";
+import * as Speech from "expo-speech";
+import { AppState } from "react-native";
+import { useEffect, useEffectEvent } from "react";
+import { sendClip, gatewayUrl } from "./clip";
+import { mic } from "./copy";
+import { useRef, useState } from "react";
+import {
+  View,
+  Text,
+  Pressable,
+  TextInput,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  Switch,
+} from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import {
+  BookOpen,
+  ArrowLeft,
+  ArrowRight,
+  Sun,
+  Moon,
+  ChevronDown,
+  ChevronUp,
+  Volume2,
+  Mic,
+  TriangleAlert,
+  X,
+  AudioLines,
+  UserRoundPen,
+  Square,
+  Languages,
+  Pin,
+  Trash2,
+} from "lucide-react-native";
+import { getDocumentAsync } from "expo-document-picker";
+import { copy, codes, languageNames, examples } from "./copy";
+import { ServiceChoice, AppLanguage } from "./ServiceChoice";
+import { type Line } from "./clip";
+function demo(i: number) {
+  return examples[i].map((text, j) => ({
+    text,
+    language: codes[i],
+    id: j % 2,
+    start: j * 3,
+  }));
+}
+function readLanguage(key: string) {
+  try {
+    return Math.max(
+      0,
+      codes.indexOf(new File(Paths.document, key + ".txt").textSync()),
+    );
+  } catch {
+    return 0;
+  }
+}
+function saveLanguage(key: string, language: number) {
+  try {
+    new File(Paths.document, key + ".txt").write(codes[language]);
+  } catch {
+    /* In-memory preference still applies. */
+  }
+}
+export default function App() {
+  const { width, height, fontScale } = useWindowDimensions();
+  const [cardWidth, measureCard] = useState(0);
+  const stacked = cardWidth > 0 && cardWidth / fontScale < 278;
+  const { ask, render } = useDialog();
+  const [learning, enable] = useState(learningEnabled);
+  const learnLabels = [
+    "Learn my reply style",
+    "Válaszstílus tanulása",
+    "Aprender mi estilo",
+    "Apprendre mon style",
+  ];
+  const landscape = width > height;
+  const split = landscape && width >= 600;
+  const agreed = useRef(false);
+  const [background, setBackground] = useState(false);
+  const backgroundTitle = [
+    "Keep listening in other apps",
+    "Hallgatás más alkalmazásokban",
+    "Seguir escuchando en otras apps",
+    "Écouter dans les autres applis",
+  ];
+  const backgroundInfo = [
+    "Ask everyone first. Speech goes to your private gateway even when you switch apps or lock the screen. Stop from the notification.",
+    "Előbb kérj mindenkitől engedélyt. A beszéd alkalmazásváltás és képernyőzár után is a saját szerveredre kerül. Leállítás az értesítésből.",
+    "Pide permiso a todos. El audio se envía a tu servidor aunque cambies de app o bloquees la pantalla. Detén la escucha desde la notificación.",
+    "Demandez l’accord de tous. Le son est envoyé à votre serveur même si vous changez d’appli ou verrouillez l’écran. Arrêtez l’écoute depuis la notification.",
+  ];
+
+  const [inlineReply, setInlineReply] = useState(false);
+  const resumeRoom = useRef(false);
+  const [ui, U] = useState(() => readLanguage("interface")),
+    [from, F] = useState(() => {
+      try {
+        return codes.indexOf(
+          new File(Paths.document, "spoken-language.txt").textSync(),
+        );
+      } catch {
+        return -1;
+      }
+    }),
+    [to, T] = useState(() => readLanguage("target")),
+    [tab, selectTab] = useState<Tab>("live");
+  const settings = tab === "settings";
+  const [drawer, showDrawer] = useState(false);
+  const [focus, setFocus] = useState<{ word: string; lang: number }>();
+  function learnWord(word: string, lang: number) {
+    setFocus({ word, lang });
+    selectTab("learn");
+  }
+  function openMenu() {
+    setFocus(undefined);
+    showDrawer(true);
+  }
+
+  useEffect(() => {
+    if (tab === "live") return;
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      selectTab("live");
+      return true;
+    });
+    return () => listener.remove();
+  }, [tab]);
+  const [lines, L] = useState<Line[]>([]),
+    [sample, D] = useState(false);
+  const [names, N] = useState<Record<number, string>>({}),
+    [editing, E] = useState(-1),
+    [name, A] = useState("");
+  const [busy, B] = useState(false),
+    [error, H] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  const t = copy[ui];
+  const [dismissals] = useState(dismissalHistory);
+  const [collapsed, setCollapsed] = useState(false);
+  const [queue, changeQueue] = useState<Reply[]>([]);
+  const [practising, block] = useState(false);
+  const history = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const gap = useScrollGap();
+  const outer = useRef<React.ComponentRef<typeof ScrollView>>(null),
+    controls = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  function configure() {
+    selectTab("settings");
+    outer.current?.scrollTo({ y: 0 });
+    controls.current?.scrollTo({ y: 0 });
+  }
+  const p = prompts[ui];
+  function pin(
+    text: string,
+    language: number,
+    hint?: string,
+    meaning?: string,
+  ) {
+    const item = { text, language, hint, meaning };
+    const next = pinFirst(queue, item);
+    if (next !== queue) {
+      setCollapsed(false);
+      changeQueue(next);
+      return;
+    }
+    const replacement = pinFirst(queue, item, true);
+    if (replacement !== queue)
+      ask(p[5], queue[2].text, [
+        { text: t[19], style: "cancel" },
+        {
+          text: p[6],
+          onPress: () => {
+            setCollapsed(false);
+            changeQueue(replacement);
+          },
+        },
+      ]);
+  }
+  function offerLive(turn: Line[]) {
+    dismissals.advance();
+    const last =
+      [...turn]
+        .reverse()
+        .find(
+          (line) =>
+            line.options?.length === 2 ||
+            isQuestion(line.text, line.translation),
+        ) ?? turn.at(-1);
+    let suggestion: Reply | undefined;
+    if (last?.translation) {
+      const lang = codes.indexOf(last.language || "");
+      const language = lang < 0 ? from : lang;
+      const fallback =
+        ui === to &&
+        language >= 0 &&
+        language !== to &&
+        last.text.trim() !== last.translation.trim()
+          ? conversationReplies(last.text, last.translation, language, ui)
+          : [];
+      const choices: Reply[] =
+        language >= 0 && last.options?.length === 2
+          ? last.options.map((o) => ({
+              ...o,
+              language,
+              hint:
+                language === 1 && ui === 0 ? hungarianGuide(o.text) : undefined,
+            }))
+          : fallback;
+      const options = rank(
+        relevantOptions([...choices, ...fallback]),
+        replyStyle(),
+      );
+      if (options.length >= 2)
+        suggestion = {
+          ...options[0],
+          options,
+          question: last.translation,
+          reaction: !isQuestion(last.text, last.translation),
+        };
+    }
+    const fresh = suggestion ? dismissals.keep(suggestion) : undefined;
+    changeQueue((q) => advanceReplies(q, turn, fresh));
+  }
+  function offerReplies(next: Line[], source: number) {
+    if (ui !== 0 || to !== 0) return;
+    changeQueue((previous) => {
+      const items = [...previous];
+      for (const line of next) {
+        const question = line.translation;
+        if (
+          !question ||
+          items.length >= 3 ||
+          items.some((r) => r.question === question)
+        )
+          continue;
+        const options = questionReplies(line.text, question, source);
+        if (options.length) {
+          const item = dismissals.keep({ ...options[0], question, options });
+          if (item) items.push(item);
+        }
+      }
+      return items.length === previous.length ? previous : items;
+    });
+  }
+  function clearConversation() {
+    ask(p[4] + "?", undefined, [
+      { text: t[19], style: "cancel" },
+      {
+        text: t[15],
+        style: "destructive",
+        onPress: () => {
+          reset();
+          changeQueue((q) => q.filter((r) => !r.question));
+          void Speech.stop();
+        },
+      },
+    ]);
+  }
+  const languages = languageNames[ui];
+
+  function label(id: number) {
+    return id < 0 ? t[2] : names[id] || t[1] + " " + (id + 1);
+  }
+  function button(
+    text: string,
+    action: () => void,
+    on = false,
+    Icon?: typeof Square,
+  ) {
+    return (
+      <Pressable
+        key={text}
+        accessibilityRole="button"
+        accessibilityState={{ selected: on }}
+        style={[
+          s.button,
+          languages.includes(text) && { flexBasis: "48%", flexGrow: 1 },
+          on && s.active,
+        ]}
+        onPress={action}
+      >
+        {Icon && <Icon color={on ? c.onAccent : c.ink} size={18} />}
+        <Text
+          style={{
+            flexShrink: 1,
+            color: on ? c.onAccent : c.ink,
+            fontWeight: "600",
+          }}
+        >
+          {text}
+        </Text>
+      </Pressable>
+    );
+  }
+  function select(
+    title: string,
+    current: number,
+    change: (i: number) => void,
+    auto = false,
+  ) {
+    return (
+      <View style={{ gap: 8 }}>
+        <Text style={s.title}>{title}</Text>
+        <View style={s.row}>
+          {auto && button(t[12], () => change(-1), current === -1)}
+          {languages.map((v, i) => button(v, () => change(i), i === current))}
+        </View>
+      </View>
+    );
+  }
+  function reset() {
+    setCollapsed(false);
+    dismissals.clear();
+    live.warn("");
+    agreed.current = false;
+    pending.current?.abort();
+    pending.current = null;
+    B(false);
+    H(false);
+    E(-1);
+    A("");
+    N({});
+    L([]);
+    D(false);
+  }
+  async function run(job: (signal: AbortSignal) => Promise<Line[]>) {
+    const c = new AbortController();
+    pending.current = c;
+    B(true);
+    H(false);
+    E(-1);
+    const timer = setTimeout(() => c.abort(), 90000);
+    try {
+      const next = await job(c.signal);
+      if (pending.current === c && !c.signal.aborted) L(next);
+    } catch {
+      if (pending.current === c) H(true);
+    } finally {
+      clearTimeout(timer);
+      if (pending.current === c) {
+        pending.current = null;
+        B(false);
+      }
+    }
+  }
+  async function load() {
+    let cached: File | undefined;
+    try {
+      const result = await getDocumentAsync({
+        type: ["audio/wav", "audio/x-wav", "audio/wave"],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled) return;
+      const file = result.assets[0];
+      cached = new File(file.uri);
+      if (
+        !file.name.toLowerCase().endsWith(".wav") ||
+        cached.size > 12 * 1024 * 1024
+      )
+        throw Error();
+      reset();
+      selectTab("live");
+      await run((signal) =>
+        sendClip(
+          file.uri,
+          base,
+          token,
+          codes[from],
+          codes[to],
+          signal,
+          certificate,
+        ),
+      );
+    } catch {
+      selectTab("live");
+      H(true);
+    } finally {
+      if (
+        cached?.exists &&
+        cached.uri.startsWith(
+          Paths.cache.uri + (Paths.cache.uri.endsWith("/") ? "" : "/"),
+        )
+      ) {
+        try {
+          cached.delete();
+        } catch {
+          /* Cache may have been evicted. */
+        }
+      }
+    }
+  }
+  const {
+    base,
+    token,
+    certificate,
+    status: storageStatus,
+    update,
+    forget,
+  } = useConnection();
+  const [recording, mark] = useState(false),
+    [denied, deny] = useState(false);
+  const m = mic[ui];
+  const recorder = useAudioRecorder({
+    ...RecordingPresets.HIGH_QUALITY,
+    isMeteringEnabled: true,
+  });
+  const limit = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lock = useRef(false);
+  const ownReply = useRef(false);
+  const destination =
+    from >= 0 && from !== ui ? from : to !== ui ? to : ui === 0 ? 1 : 0;
+  const sayLabel =
+    queue[0]?.options && !queue[0].pinned
+      ? [
+          "Say something else",
+          "Mást mondanék",
+          "Decir otra cosa",
+          "Dire autre chose",
+        ][ui]
+      : liveCopy[ui][6];
+  const [replyAfter, setReplyAfter] = useState(false);
+  const openReply = useEffectEvent(() => start(true));
+  useEffect(() => {
+    if (replyAfter) {
+      setReplyAfter(false);
+      openReply();
+    }
+  }, [replyAfter]);
+  const live = useLive({
+    background,
+    base,
+    token,
+    certificate,
+    ui,
+    from,
+    to,
+    destination,
+    publish: (turn, offset) => {
+      if (turn[0]?.reply === codes[destination]) {
+        const text = turn[0].translation;
+        if (text) {
+          setCollapsed(false);
+          remember(turn[0].text);
+        }
+        if (text)
+          changeQueue((q) => {
+            const item = {
+              text,
+              language: destination,
+              hint:
+                destination === 1 && ui === 0
+                  ? hungarianGuide(text)
+                  : undefined,
+              meaning: turn[0].text,
+            };
+            const rest = q.filter(
+              (x) => x.text !== text || x.language !== destination,
+            );
+            return rest.length < 3 ? [item, ...rest] : q;
+          });
+      } else {
+        hear(turn, from, to);
+        offerLive(turn);
+      }
+      L((previous) => {
+        const last = previous.at(-1);
+        const start = last ? Math.max(last.start, offset) : offset;
+        const baseId = 1 + Math.max(-1, ...previous.map((x) => x.id));
+        const fresh = turn.map((line) => ({
+          ...line,
+          start: start + line.start,
+          id: line.id < 0 ? -1 : line.id + baseId,
+        }));
+        return [...previous, ...fresh].slice(-160);
+      });
+    },
+    done: (reply) => {
+      if (reply) {
+        resumeRoom.current = true;
+        setReplyAfter(true);
+      }
+    },
+  });
+  function listen() {
+    if (!supportsLive) {
+      start();
+      return;
+    }
+    if (!base.trim() || !token.trim()) {
+      configure();
+      return;
+    }
+    const l = liveCopy[ui];
+    const question = [
+      "May I send our speech to my private server for translation?",
+      "Elküldhetem a beszélgetésünket a saját szerveremre fordítás céljából?",
+      "¿Puedo enviar nuestra conversación a mi servidor privado para traducirla?",
+      "Puis-je envoyer notre conversation à mon serveur privé pour la traduire ?",
+    ];
+    const begin = () => {
+      if (sample) {
+        reset();
+        changeQueue((q) => q.filter((r) => !r.question));
+      }
+      agreed.current = true;
+      selectTab("live");
+      H(false);
+      deny(false);
+      pick(null);
+      E(-1);
+
+      setExpandedLanguages(false);
+      void live.start();
+    };
+    if (agreed.current && !sample) return begin();
+    ask(
+      l[0],
+      (background ? backgroundInfo[ui] : l[5]) +
+        (from >= 0 && from !== ui
+          ? "\n\n" + (background ? backgroundInfo[from] : question[from])
+          : ""),
+      [
+        { text: t[19], style: "cancel" },
+        { text: l[0], onPress: begin },
+      ],
+    );
+  }
+  function start(own = false) {
+    if (lock.current) return;
+    if (!base.trim() || !token.trim()) {
+      configure();
+      return;
+    }
+    const begin = () => {
+      ownReply.current = own;
+      if (own) setInlineReply(true);
+      else agreed.current = true;
+      void capture();
+    };
+    if (own || agreed.current) return begin();
+    ask(m[2], m[5], [
+      { text: t[19], style: "cancel" },
+      { text: m[2], onPress: begin },
+    ]);
+  }
+  function endDictation(resume: boolean) {
+    setInlineReply(false);
+    if (resumeRoom.current && resume && AppState.currentState === "active")
+      void live.start();
+    resumeRoom.current = false;
+  }
+  async function capture() {
+    let started = false;
+    if (lock.current || AppState.currentState !== "active") {
+      if (ownReply.current) endDictation(false);
+      return;
+    }
+    lock.current = true;
+    block(true);
+    H(false);
+    deny(false);
+    try {
+      gatewayUrl(base);
+      await Speech.stop();
+      if (!(await microphonePermission())) {
+        deny(true);
+        return;
+      }
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+      await recorder.prepareToRecordAsync();
+      if (AppState.currentState !== "active") {
+        await recorder.stop();
+        await setAudioModeAsync({ allowsRecording: false });
+        return;
+      }
+      recorder.record();
+      started = true;
+      count(0);
+      selectTab("live");
+      mark(true);
+      limit.current = setTimeout(() => void finish(true), 30000);
+    } catch {
+      H(true);
+    } finally {
+      if (!started && ownReply.current) endDictation(false);
+      block(false);
+      lock.current = false;
+    }
+  }
+  async function finish(send: boolean) {
+    if (lock.current) return;
+    lock.current = true;
+    clearTimeout(limit.current);
+    let uri: string | null = null;
+    try {
+      await recorder.stop();
+      uri = recorder.uri;
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+      });
+      mark(false);
+      if (send && uri) {
+        const audio = uri;
+        const own = ownReply.current;
+
+        await run(async (signal) => {
+          const next = await sendClip(
+            audio,
+            base,
+            token,
+            codes[own ? ui : from],
+            codes[own ? destination : to],
+            signal,
+            certificate,
+            ui === 0 && (own || from === -1 || from === 0)
+              ? codes[destination]
+              : "",
+          );
+          if (signal.aborted) return lines;
+          if (own || next[0]?.reply === codes[destination]) {
+            const text = next
+              .map((l) => l.translation?.trim())
+              .filter(Boolean)
+              .join(" ");
+            if (!text) throw Error("Empty reply");
+            const item = {
+              text,
+              language: destination,
+              meaning: next.map((l) => l.text).join(" "),
+              hint:
+                destination === 1 && ui === 0
+                  ? hungarianGuide(text)
+                  : undefined,
+            };
+            if (ui === 0) remember(item.meaning);
+            const rest = queue.filter(
+              (q) => q.language !== destination || q.text !== text,
+            );
+            setCollapsed(false);
+            changeQueue([item, ...rest.slice(0, 2)]);
+            return lines;
+          }
+          D(false);
+          N({});
+          A("");
+          hear(next, from, to);
+          offerReplies(next, from);
+          return next;
+        });
+      }
+    } catch {
+      H(true);
+    } finally {
+      if (uri)
+        try {
+          const file = new File(uri);
+          if (file.exists) file.delete();
+        } catch {
+          H(true);
+        }
+      mark(false);
+      lock.current = false;
+      if (ownReply.current) endDictation(true);
+    }
+  }
+  const discard = useEffectEvent(() => void finish(false));
+  useEffect(() => {
+    if (!recording) return;
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "background") {
+        resumeRoom.current = false;
+        discard();
+      }
+    });
+    return () => listener.remove();
+  }, [recording]);
+  async function play(text: string, language = to, slow = false) {
+    try {
+      await Speech.stop();
+      Speech.speak(text, {
+        language: ["en-GB", "hu-HU", "es-ES", "fr-FR"][language],
+        rate: slow ? 0.63 : 0.86,
+        onError: () => H(true),
+      });
+    } catch {
+      H(true);
+    }
+  }
+  const ids = [...new Set(lines.map((l) => l.id).filter((id) => id >= 0))];
+  function assign(id: number) {
+    L(lines.map((line, j) => (j === editing ? { ...line, id } : line)));
+    E(-1);
+    A("");
+  }
+  const { dark, toggle, colors: c } = useAppearance();
+  const s = styles(c, landscape);
+  const [expandedLanguages, setExpandedLanguages] = useState(false);
+  const [picker, pick] = useState<"from" | "to" | null>(null);
+  const [seconds, count] = useState(0);
+  useEffect(() => {
+    if (!recording) return;
+    const interval = setInterval(() => count((v) => Math.min(30, v + 1)), 1000);
+    return () => clearInterval(interval);
+  }, [recording]);
+  const importLabel = [
+    "Import setup file",
+    "Beállítások importálása",
+    "Importar configuración",
+    "Importer la configuration",
+  ][ui];
+  async function importSetup() {
+    try {
+      const result = await getDocumentAsync({
+        type: "text/plain",
+        multiple: false,
+        copyToCacheDirectory: false,
+      });
+      if (result.canceled) return;
+      const file = new File(result.assets[0].uri);
+      if ((result.assets[0].size || file.size) > 16384) throw Error();
+      const config = setupFile(await file.text());
+      if (!config) throw Error();
+      gatewayUrl(config.base);
+      ask(importLabel, config.base, [
+        { text: t[19], style: "cancel" },
+        {
+          text: t[4],
+          onPress: () => {
+            agreed.current = false;
+            update(config);
+            propose(null);
+          },
+        },
+      ]);
+    } catch {
+      ask(
+        importLabel,
+        [
+          "Choose the original private setup text file.",
+          "Válaszd ki az eredeti beállítási fájlt.",
+          "Selecciona el archivo privado original.",
+          "Sélectionnez le fichier de configuration d’origine.",
+        ][ui],
+      );
+    }
+  }
+  const [invite, chooseInvite] = useState<ReturnType<typeof pairLink>>(null);
+  const [revision, refresh] = useState(0);
+  const [proposal, propose] = useState<ReturnType<typeof setupLink>>(null);
+  const receive = useEffectEvent((value: string) => {
+    const link = setupLink(value);
+    const ticket = pairLink(value);
+    if (
+      (!link && !ticket) ||
+      recording ||
+      practising ||
+      busy ||
+      inlineReply ||
+      live.state !== "off"
+    )
+      return;
+    showDrawer(false);
+    configure();
+    refresh((n) => n + 1);
+    chooseInvite(ticket);
+    propose(link && (link.gateway || link.from || link.to) ? link : null);
+  });
+  useEffect(() => {
+    let active = true;
+    void Linking.getInitialURL()
+      .then((url) => {
+        if (active && url) receive(url);
+      })
+      .catch(() => {});
+    const sub = Linking.addEventListener("url", ({ url }) => receive(url));
+    return () => {
+      active = false;
+      sub.remove();
+    };
+  }, []);
+  const modeLabel = dark
+    ? ["Light mode", "Világos mód", "Modo claro", "Mode clair"]
+    : ["Dark mode", "Sötét mód", "Modo oscuro", "Mode sombre"];
+  function languageButton(key: "from" | "to", title: string, value: string) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title + " " + value}
+        accessibilityState={{ expanded: picker === key }}
+        onPress={() => pick(picker === key ? null : key)}
+        style={{
+          flex: stacked ? undefined : 1,
+          backgroundColor: c.raised,
+          borderWidth: 1,
+          borderColor: picker === key ? c.green : c.line,
+          borderRadius: 12,
+          padding: 8,
+          gap: 4,
+          minHeight: 48,
+          justifyContent: "center",
+        }}
+      >
+        <Text style={s.sub}>{title}</Text>
+        <View style={s.inline}>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            style={[s.title, { flex: 1, fontSize: 16 }]}
+          >
+            {value}
+          </Text>
+          <ChevronDown size={16} color={c.green} />
+        </View>
+      </Pressable>
+    );
+  }
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
+        <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
+        {tab === "live" &&
+          live.state === "off" &&
+          !inlineReply &&
+          !replyAfter &&
+          !practising &&
+          !recording &&
+          !busy && (
+            <View
+              style={[
+                s.inline,
+                { paddingHorizontal: 10, minHeight: split ? 46 : 58 },
+              ]}
+            >
+              <MenuButton ui={ui} colors={c} open={openMenu} />
+              <Image
+                source={yak}
+                resizeMode="contain"
+                style={{ height: 34, width: 34 }}
+              />
+              <Text
+                style={{
+                  flex: 1,
+                  fontSize: 24,
+                  fontWeight: "800",
+                  letterSpacing: -1,
+                  color: c.ink,
+                }}
+              >
+                Yakkie
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={modeLabel[ui]}
+                onPress={toggle}
+                style={s.icon}
+              >
+                {dark ? (
+                  <Sun color={c.ink} size={21} />
+                ) : (
+                  <Moon color={c.ink} size={21} />
+                )}
+              </Pressable>
+            </View>
+          )}
+        {tab !== "live" && (
+          <View
+            style={[
+              s.inline,
+              {
+                paddingHorizontal: 12,
+                minHeight: 46,
+                justifyContent: "space-between",
+              },
+            ]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              style={[s.inline, { minHeight: 44 }]}
+              onPress={() => selectTab("live")}
+            >
+              <ArrowLeft size={20} color={c.green} />
+              <Text style={{ color: c.green, fontWeight: "700" }}>
+                {["Live", "Élő", "En vivo", "En direct"][ui]}
+              </Text>
+            </Pressable>
+            <MenuButton ui={ui} colors={c} open={openMenu} />
+          </View>
+        )}
+        <View
+          style={{ flex: 1, display: tab === "live" ? "flex" : "none" }}
+          accessibilityElementsHidden={tab !== "live"}
+          importantForAccessibility={
+            tab === "live" ? "auto" : "no-hide-descendants"
+          }
+        >
+          {!!live.warning &&
+            live.state === "off" &&
+            !inlineReply &&
+            !recording &&
+            !busy &&
+            !practising && (
+              <View
+                style={[
+                  s.inline,
+                  {
+                    paddingHorizontal: 14,
+                    paddingVertical: 6,
+                    backgroundColor: c.surface,
+                    borderLeftWidth: 3,
+                    borderLeftColor: c.danger,
+                  },
+                ]}
+              >
+                <TriangleAlert color={c.danger} size={20} />
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={configure}
+                  style={{
+                    flex: 1,
+                    minHeight: 44,
+                    justifyContent: "center",
+                    gap: 3,
+                  }}
+                >
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={{ color: c.ink, fontWeight: "600" }}
+                  >
+                    {live.warning}
+                  </Text>
+                  <Text style={{ color: c.green, fontWeight: "700" }}>
+                    {
+                      [
+                        "Open settings",
+                        "Beállítások",
+                        "Abrir ajustes",
+                        "Ouvrir les réglages",
+                      ][ui]
+                    }
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    [
+                      "Dismiss warning",
+                      "Figyelmeztetés bezárása",
+                      "Cerrar aviso",
+                      "Fermer l’avertissement",
+                    ][ui]
+                  }
+                  onPress={() => live.warn("")}
+                  style={s.icon}
+                >
+                  <X color={c.muted} size={18} />
+                </Pressable>
+              </View>
+            )}
+          {live.state !== "off" || inlineReply || replyAfter ? (
+            <LiveScreen
+              openMenu={openMenu}
+              learn={learnWord}
+              label={label}
+              live={live}
+              dictating={inlineReply || replyAfter}
+              recording={recording}
+              seconds={seconds}
+              destination={destination}
+              finish={finish}
+              colors={c}
+              lines={lines}
+              ui={ui}
+              from={from}
+              to={to}
+            />
+          ) : (
+            <View style={{ flex: 1 }}>
+              <ScrollView
+                {...(!split ? gap.events : {})}
+                ref={outer}
+                pointerEvents={practising ? "none" : "auto"}
+                accessibilityElementsHidden={practising}
+                importantForAccessibility={
+                  practising ? "no-hide-descendants" : "auto"
+                }
+                key={
+                  recording
+                    ? "recording"
+                    : busy
+                      ? "processing"
+                      : split
+                        ? "columns"
+                        : "conversation"
+                }
+                scrollEnabled={!split || recording || busy}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{
+                  paddingHorizontal: landscape ? 12 : 16,
+                  paddingTop: landscape ? 0 : 8,
+                  paddingBottom: landscape ? 6 : 40,
+                  gap: landscape ? 6 : 12,
+                  ...(split && !recording && !busy ? { flex: 1 } : {}),
+                  width: "100%",
+                  maxWidth: split ? 1180 : 740,
+                  alignSelf: "center",
+                }}
+              >
+                {recording ? (
+                  <View style={s.card}>
+                    <View
+                      style={{
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexDirection: landscape ? "row" : "column",
+                        paddingVertical: landscape ? 4 : 30,
+                        gap: 14,
+                      }}
+                    >
+                      <AudioLines size={48} color={c.green} />
+                      <Text
+                        style={{
+                          fontVariant: ["tabular-nums"],
+                          fontSize: 36,
+                          color: c.ink,
+                        }}
+                      >
+                        0:{String(seconds).padStart(2, "0")}
+                      </Text>
+                    </View>
+                    {button(m[3], () => void finish(true), true, Square)}
+                    {button(m[8], () => void finish(false), false, X)}
+                  </View>
+                ) : busy ? (
+                  <View style={s.card}>
+                    <ActivityIndicator color={c.green} />
+                    <Text style={s.title}>{t[20]}</Text>
+                    {button(t[19], reset)}
+                  </View>
+                ) : (
+                  <View
+                    style={
+                      split
+                        ? { flex: 1, flexDirection: "row", gap: 14 }
+                        : { gap: 14 }
+                    }
+                  >
+                    <ScrollView
+                      ref={controls}
+                      scrollEnabled={split}
+                      style={
+                        split
+                          ? { width: "44%", maxWidth: 430, flexGrow: 0 }
+                          : { flexGrow: 0 }
+                      }
+                      keyboardShouldPersistTaps="handled"
+                      contentContainerStyle={{ gap: split ? 8 : 12 }}
+                      automaticallyAdjustKeyboardInsets
+                    >
+                      <View style={[s.card, { paddingVertical: 8, gap: 6 }]}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            t[11] +
+                            " " +
+                            (languages[from] || t[12]) +
+                            ", " +
+                            t[13] +
+                            " " +
+                            languages[to]
+                          }
+                          accessibilityState={{ expanded: expandedLanguages }}
+                          onPress={() => {
+                            pick(null);
+                            setExpandedLanguages(!expandedLanguages);
+                          }}
+                          style={[s.inline, { minHeight: 44 }]}
+                        >
+                          <Languages color={c.green} size={18} />
+                          <Text
+                            style={{
+                              fontSize: 16,
+                              color: c.ink,
+                              fontWeight: "600",
+                              flexShrink: 1,
+                            }}
+                          >
+                            {languages[from] || t[12]}
+                          </Text>
+                          <ArrowRight color={c.muted} size={16} />
+                          <Text
+                            style={{
+                              fontSize: 16,
+                              color: c.ink,
+                              fontWeight: "600",
+                              flex: 1,
+                            }}
+                          >
+                            {languages[to]}
+                          </Text>
+                          {expandedLanguages ? (
+                            <ChevronUp color={c.green} size={18} />
+                          ) : (
+                            <ChevronDown color={c.green} size={18} />
+                          )}
+                        </Pressable>
+                        {expandedLanguages && (
+                          <>
+                            <View
+                              onLayout={(e) =>
+                                measureCard(e.nativeEvent.layout.width)
+                              }
+                              style={
+                                stacked ? { gap: 8 } : [s.inline, { gap: 5 }]
+                              }
+                            >
+                              {languageButton(
+                                "from",
+                                t[11],
+                                languages[from] || t[12],
+                              )}
+                              {!stacked && (
+                                <ArrowRight color={c.muted} size={18} />
+                              )}
+                              {languageButton("to", t[13], languages[to])}
+                            </View>
+                            {picker === "from" &&
+                              select(
+                                t[11],
+                                from,
+                                (i) => {
+                                  F(i);
+                                  try {
+                                    new File(
+                                      Paths.document,
+                                      "spoken-language.txt",
+                                    ).write(codes[i] || "auto");
+                                  } catch {
+                                    /* session only */
+                                  }
+                                  pick(null);
+                                  setExpandedLanguages(false);
+                                  if (sample) L(demo(i < 0 ? 1 : i));
+                                },
+                                true,
+                              )}
+                            {picker === "to" &&
+                              select(t[13], to, (i) => {
+                                pick(null);
+                                setExpandedLanguages(false);
+                                if (i === to) return;
+                                T(i);
+                                saveLanguage("target", i);
+                                if (sample) L(demo(from < 0 ? 1 : from));
+                                else
+                                  L(
+                                    lines.map((l) => ({
+                                      ...l,
+                                      translation: undefined,
+                                    })),
+                                  );
+                              })}
+                          </>
+                        )}
+                        <View style={s.inline}>
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={listen}
+                            style={({ pressed }) => [
+                              s.record,
+                              { opacity: pressed ? 0.8 : 1 },
+                            ]}
+                          >
+                            <Mic size={18} color={c.onAccent} />
+                            <Text
+                              style={{
+                                fontSize: 14,
+                                flexShrink: 1,
+                                color: c.onAccent,
+                                fontWeight: "700",
+                              }}
+                            >
+                              {supportsLive ? liveCopy[ui][0] : m[2]}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                      {denied && (
+                        <Text
+                          style={{ color: c.danger }}
+                          accessibilityRole="alert"
+                        >
+                          {m[9]}
+                        </Text>
+                      )}
+                      {error && (
+                        <Text
+                          style={{ color: c.danger }}
+                          accessibilityRole="alert"
+                        >
+                          {m[6]}
+                        </Text>
+                      )}
+                    </ScrollView>
+                    <ScrollView
+                      ref={history}
+                      {...(split ? gap.events : {})}
+                      scrollEnabled={split}
+                      style={split ? { flex: 1 } : { flexGrow: 0 }}
+                      keyboardShouldPersistTaps="handled"
+                      contentContainerStyle={{ gap: split ? 8 : 12 }}
+                      automaticallyAdjustKeyboardInsets
+                    >
+                      <View style={s.inline}>
+                        <Text style={[s.heading, { flex: 1 }]}>{t[0]}</Text>
+                        {sample && <Text style={s.badge}>{t[6]}</Text>}
+                        {!!lines.length && (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={p[4]}
+                            style={s.icon}
+                            onPress={clearConversation}
+                          >
+                            <Trash2 color={c.muted} size={19} />
+                          </Pressable>
+                        )}
+                      </View>
+                      {!lines.length && (
+                        <Text style={s.sub}>
+                          {
+                            [
+                              "Translations appear here when you listen.",
+                              "Figyelés közben itt jelennek meg a fordítások.",
+                              "Las traducciones aparecerán aquí al escuchar.",
+                              "Les traductions apparaissent ici pendant l’écoute.",
+                            ][ui]
+                          }
+                        </Text>
+                      )}
+                      {lines.map((line, i) => (
+                        <View
+                          style={[
+                            s.card,
+                            {
+                              borderLeftWidth: 3,
+                              borderLeftColor: speakerColor(c, line.id),
+                              borderTopLeftRadius: 5,
+                              borderBottomLeftRadius: 5,
+                            },
+                          ]}
+                          key={i}
+                        >
+                          <View style={s.inline}>
+                            <Pressable
+                              accessibilityRole="button"
+                              style={{
+                                flexDirection: "row",
+                                gap: 8,
+                                alignItems: "center",
+                                flex: 1,
+                                minHeight: 44,
+                              }}
+                              onPress={() => {
+                                E(editing === i ? -1 : i);
+                                A(names[line.id] || "");
+                              }}
+                            >
+                              <View
+                                style={{
+                                  width: 10,
+                                  height: 10,
+                                  borderRadius: 5,
+                                  backgroundColor: speakerColor(c, line.id),
+                                }}
+                              />
+                              <Text
+                                style={{
+                                  color: speakerColor(c, line.id),
+                                  fontWeight: "600",
+                                  fontSize: 15,
+                                  flexShrink: 1,
+                                }}
+                              >
+                                {label(line.id)}
+                              </Text>
+                              <UserRoundPen color={c.muted} size={16} />
+                            </Pressable>
+                            <Text style={s.sub}>{Math.floor(line.start)}s</Text>
+                          </View>
+                          {line.text.trim() !== line.translation?.trim() && (
+                            <Original
+                              line={line}
+                              from={from}
+                              ui={ui}
+                              colors={c}
+                              play={play}
+                            />
+                          )}
+                          <Keyword
+                            learn={learnWord}
+                            line={line}
+                            from={from}
+                            ui={ui}
+                            colors={c}
+                            play={play}
+                          />
+                          {(line.translation ||
+                            (sample && examples[to][i])) && (
+                            <View style={s.inline}>
+                              <Text
+                                style={{
+                                  color: c.green,
+                                  fontSize: 18,
+                                  fontWeight: "500",
+                                  flex: 1,
+                                }}
+                              >
+                                {line.translation || examples[to][i]}
+                              </Text>
+                              <Pressable
+                                accessibilityLabel={p[0]}
+                                accessibilityHint={p[11]}
+                                accessibilityRole="button"
+                                style={s.icon}
+                                onPress={() =>
+                                  pin(
+                                    line.translation || examples[to][i],
+                                    line.reply ? codes.indexOf(line.reply) : to,
+                                    (line.reply
+                                      ? codes.indexOf(line.reply)
+                                      : to) === 1 && ui === 0
+                                      ? hungarianGuide(
+                                          line.translation || examples[to][i],
+                                        )
+                                      : undefined,
+                                    line.text,
+                                  )
+                                }
+                              >
+                                <Pin size={18} color={c.green} />
+                              </Pressable>
+                              <Pressable
+                                accessibilityLabel={m[4]}
+                                accessibilityRole="button"
+                                onPress={() =>
+                                  play(
+                                    line.translation || examples[to][i],
+                                    line.reply ? codes.indexOf(line.reply) : to,
+                                  )
+                                }
+                                style={s.icon}
+                              >
+                                <Volume2 size={20} color={c.green} />
+                              </Pressable>
+                            </View>
+                          )}
+                          {editing === i ? (
+                            <View style={{ gap: 8 }}>
+                              {line.id >= 0 && (
+                                <>
+                                  <TextInput
+                                    placeholderTextColor={c.muted}
+                                    style={s.input}
+                                    accessibilityLabel={t[3]}
+                                    placeholder={t[3]}
+                                    value={name}
+                                    onChangeText={A}
+                                    maxLength={40}
+                                  />
+                                  {button(
+                                    t[4],
+                                    () => {
+                                      N({ ...names, [line.id]: name.trim() });
+                                      E(-1);
+                                      A("");
+                                    },
+                                    true,
+                                  )}
+                                </>
+                              )}
+                              <Text style={s.sub}>{t[5]}</Text>
+                              <View style={s.row}>
+                                {ids.map((id) => (
+                                  <View key={id}>
+                                    {button(label(id), () => assign(id))}
+                                  </View>
+                                ))}
+                                {button(t[18], () =>
+                                  assign(
+                                    Math.max(
+                                      -1,
+                                      ...ids,
+                                      ...Object.keys(names).map(Number),
+                                    ) + 1,
+                                  ),
+                                )}
+                                {button(t[2], () => assign(-1))}
+                              </View>
+                            </View>
+                          ) : null}
+                        </View>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+              </ScrollView>
+              {gap.below &&
+                lines.length > 0 &&
+                !busy &&
+                !recording &&
+                !practising &&
+                (!settings || split) && (
+                  <Jump
+                    ui={ui}
+                    colors={c}
+                    onPress={() =>
+                      (split ? history : outer).current?.scrollToEnd({
+                        animated: false,
+                      })
+                    }
+                  />
+                )}
+            </View>
+          )}
+          {!!queue.length && !inlineReply && !replyAfter && (
+            <PracticeBar
+              collapsed={collapsed}
+              onToggle={() => setCollapsed((value) => !value)}
+              ask={ask}
+              live={live.state !== "off"}
+              hiddenControls={
+                recording ||
+                busy ||
+                live.state === "finishing" ||
+                live.state === "connecting"
+              }
+              key={queue[0].language + queue[0].text}
+              queue={queue}
+              change={changeQueue}
+              dismissReplies={(all) =>
+                changeQueue(dismissals.dismiss(queue, all))
+              }
+              ui={ui}
+              colors={c}
+              play={live.state !== "off" ? live.play : play}
+              recorder={recorder}
+              base={base}
+              token={token}
+              certificate={certificate}
+              configure={configure}
+              block={block}
+            />
+          )}
+        </View>
+        {tab !== "live" && live.state !== "off" && (
+          <View
+            style={[
+              s.inline,
+              {
+                minHeight: 48,
+                paddingHorizontal: 16,
+                backgroundColor: c.surface,
+              },
+            ]}
+          >
+            <Mic size={18} color={c.green} />
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ flex: 1, color: c.green, fontWeight: "700" }}
+            >
+              {
+                liveCopy[ui][
+                  live.state === "listening"
+                    ? live.muted
+                      ? 7
+                      : 1
+                    : live.state === "connecting"
+                      ? 3
+                      : 4
+                ]
+              }
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => live.stop()}
+              style={[s.inline, { minHeight: 44, paddingHorizontal: 10 }]}
+            >
+              <Square color={c.green} size={16} />
+              <Text style={{ color: c.ink, fontWeight: "700" }}>
+                {liveCopy[ui][2]}
+              </Text>
+            </Pressable>
+          </View>
+        )}
+        {tab === "phrases" && (
+          <Phrases
+            pair={phrasePair(from, to, destination, lines, codes)}
+            ui={ui}
+            play={live.state === "off" ? play : live.play}
+            colors={c}
+            pin={(...args) => {
+              selectTab("live");
+              pin(...args);
+            }}
+          />
+        )}
+        {tab === "learn" && (
+          <Learn
+            focus={focus?.word}
+            pair={
+              focus
+                ? { lang: focus.lang, meaning: ui }
+                : phrasePair(
+                    from,
+                    to,
+                    heard()
+                      .entries.slice()
+                      .reverse()
+                      .find((e) => e[1] !== to)?.[1] ?? destination,
+                    lines,
+                    codes,
+                  )
+            }
+            ui={ui}
+            colors={c}
+            play={live.state === "off" ? play : live.play}
+          />
+        )}
+        {settings && (
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+            contentContainerStyle={{
+              padding: 16,
+              gap: 12,
+              maxWidth: 740,
+              width: "100%",
+              alignSelf: "center",
+            }}
+          >
+            <View style={s.inline}>
+              <Text style={[s.heading, { flex: 1 }]}>
+                {["Settings", "Beállítások", "Ajustes", "Réglages"][ui]}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={modeLabel[ui]}
+                onPress={toggle}
+                style={s.icon}
+              >
+                {dark ? (
+                  <Sun color={c.ink} size={21} />
+                ) : (
+                  <Moon color={c.ink} size={21} />
+                )}
+              </Pressable>
+            </View>
+            {live.state === "off" ? (
+              <>
+                <View style={s.card}>
+                  <Text style={s.heading}>{t[7]}</Text>
+                  <ServiceChoice key={revision} ui={ui} colors={c}>
+                    {!proposal && (
+                      <Pair
+                        invite={invite}
+                        choose={chooseInvite}
+                        colors={c}
+                        ui={ui}
+                        save={(config) => {
+                          agreed.current = false;
+                          live.warn("");
+                          update(config);
+                          refresh((n) => n + 1);
+                        }}
+                      />
+                    )}
+                    {proposal && (
+                      <View style={s.card}>
+                        {!!proposal.gateway && (
+                          <Text style={s.title}>{proposal.gateway}</Text>
+                        )}
+                        <LanguagePair
+                          color={c.muted}
+                          from={
+                            languages[
+                              proposal.from
+                                ? codes.indexOf(proposal.from)
+                                : from
+                            ] || t[12]
+                          }
+                          to={
+                            languages[
+                              proposal.to ? codes.indexOf(proposal.to) : to
+                            ]
+                          }
+                        />
+                        {proposal.gateway && proposal.gateway !== base && (
+                          <Text style={s.sub}>
+                            {
+                              [
+                                "Changing gateway clears the old token and certificate.",
+                                "Az átjáró módosítása törli a régi tokent és tanúsítványt.",
+                                "Cambiar de servidor borra el token y el certificado.",
+                                "Changer de passerelle efface le jeton et le certificat.",
+                              ][ui]
+                            }
+                          </Text>
+                        )}
+                        {button(
+                          [
+                            "Apply settings",
+                            "Beállítások alkalmazása",
+                            "Aplicar ajustes",
+                            "Appliquer",
+                          ][ui],
+                          () => {
+                            if (proposal.gateway && proposal.gateway !== base) {
+                              agreed.current = false;
+                              update({
+                                base: proposal.gateway,
+                                token: "",
+                                certificate: "",
+                              });
+                            }
+                            if (proposal.from) {
+                              F(codes.indexOf(proposal.from));
+                              try {
+                                new File(
+                                  Paths.document,
+                                  "spoken-language.txt",
+                                ).write(proposal.from);
+                              } catch {
+                                /* session only */
+                              }
+                            }
+                            if (proposal.to) {
+                              const index = codes.indexOf(proposal.to);
+                              if (index !== to) {
+                                reset();
+                                changeQueue([]);
+                                T(index);
+                                saveLanguage("target", index);
+                              }
+                            }
+                            propose(null);
+                          },
+                          true,
+                        )}
+                        {button(t[19], () => propose(null))}
+                      </View>
+                    )}
+                    {!invite && (
+                      <>
+                        {button(importLabel, () => void importSetup())}
+                        <Text style={[s.sub, { marginTop: 4 }]}>{m[0]}</Text>
+                        <TextInput
+                          placeholderTextColor={c.muted}
+                          style={s.input}
+                          accessibilityLabel={m[0]}
+                          placeholder="HTTPS"
+                          value={base}
+                          onChangeText={(v) => {
+                            const [server, secret, cert] = v.trim().split("#");
+                            agreed.current = false;
+                            update({
+                              base: server,
+                              token: secret || "",
+                              certificate: cert || "",
+                            });
+                          }}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                        />
+                        <SignIn
+                          colors={c}
+                          ui={ui}
+                          base={base}
+                          certificate={certificate}
+                          onSuccess={(access) => {
+                            agreed.current = false;
+                            live.warn("");
+                            update({ base, token: access, certificate });
+                            refresh((n) => n + 1);
+                          }}
+                        />
+                        <Text style={s.sub}>{m[1]}</Text>
+                        <TextInput
+                          placeholderTextColor={c.muted}
+                          accessibilityLabel={m[1]}
+                          autoCorrect={false}
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          secureTextEntry
+                          value={token}
+                          style={s.input}
+                          onChangeText={(v) => {
+                            agreed.current = false;
+                            update({ base, token: v, certificate });
+                          }}
+                        />
+                        {storageStatus === "saved" && (
+                          <Text style={s.sub}>
+                            {
+                              [
+                                "Saved securely on this device",
+                                "Biztonságosan mentve az eszközön",
+                                "Guardado de forma segura en este dispositivo",
+                                "Enregistré en sécurité sur cet appareil",
+                              ][ui]
+                            }
+                          </Text>
+                        )}
+                        {storageStatus === "error" && (
+                          <Text
+                            accessibilityRole="alert"
+                            style={{ color: c.danger }}
+                          >
+                            {
+                              [
+                                "Secure storage unavailable. Previous settings may remain.",
+                                "A biztonságos tárhely nem érhető el. A korábbi beállítások megmaradhatnak.",
+                                "Almacenamiento seguro no disponible. Es posible que se conserven los ajustes anteriores.",
+                                "Stockage sécurisé indisponible. Les anciens réglages peuvent subsister.",
+                              ][ui]
+                            }
+                          </Text>
+                        )}
+                        {(!!base || !!token || storageStatus === "error") &&
+                          button(p[10], () => {
+                            agreed.current = false;
+                            forget();
+                          })}
+                        <Diagnostics
+                          key={
+                            base.length +
+                            "-" +
+                            token.length +
+                            "-" +
+                            certificate.length
+                          }
+                          onCheck={(code) =>
+                            live.warn(serviceWarning(code, ui))
+                          }
+                          ui={ui}
+                          colors={c}
+                          base={base}
+                          token={token}
+                          certificate={certificate}
+                        />
+                        {!!base &&
+                          !!token &&
+                          button(t[9], () =>
+                            ask(
+                              t[9],
+                              [
+                                "Choose a WAV file to send to your private gateway. Get everyone’s permission first.",
+                                "Válassz egy WAV-fájlt a saját átjáródra küldéshez. Előbb kérj mindenkitől engedélyt.",
+                                "Elige un archivo WAV para enviarlo a tu servidor privado. Pide permiso primero.",
+                                "Choisissez un fichier WAV à envoyer à votre passerelle privée. Demandez d’abord l’accord de tous.",
+                              ][ui],
+                              [
+                                { text: t[19], style: "cancel" },
+                                { text: t[9], onPress: () => void load() },
+                              ],
+                            ),
+                          )}
+                      </>
+                    )}
+                  </ServiceChoice>
+                </View>
+                <View style={s.card}>
+                  <AppLanguage colors={c} title={t[21]} value={languages[ui]}>
+                    <View style={s.row}>
+                      {languages.map((v, i) =>
+                        button(
+                          v,
+                          () => {
+                            U(i);
+                            saveLanguage("interface", i);
+                          },
+                          i === ui,
+                        ),
+                      )}
+                    </View>
+                  </AppLanguage>
+                  {supportsLive && Platform.OS === "android" && (
+                    <>
+                      <View style={s.inline}>
+                        <Text style={[s.title, { flex: 1 }]}>
+                          {backgroundTitle[ui]}
+                        </Text>
+                        <Switch
+                          accessibilityLabel={backgroundTitle[ui]}
+                          value={background}
+                          trackColor={{ true: c.green }}
+                          onValueChange={async (value) => {
+                            if (value && Number(Platform.Version) >= 33) {
+                              const permission =
+                                PermissionsAndroid.PERMISSIONS
+                                  .POST_NOTIFICATIONS;
+                              const allowed =
+                                (await PermissionsAndroid.check(permission)) ||
+                                (await PermissionsAndroid.request(
+                                  permission,
+                                )) === PermissionsAndroid.RESULTS.GRANTED;
+                              if (!allowed) {
+                                ask(
+                                  backgroundTitle[ui],
+                                  [
+                                    "Allow notifications so you can stop listening.",
+                                    "Engedélyezd az értesítéseket a hallgatás leállításához.",
+                                    "Permite las notificaciones para detener la escucha.",
+                                    "Autorisez les notifications pour arrêter l’écoute.",
+                                  ][ui],
+                                );
+                                return;
+                              }
+                            }
+                            if (value) agreed.current = false;
+                            setBackground(value);
+                          }}
+                        />
+                      </View>
+                      <Text style={s.sub}>{backgroundInfo[ui]}</Text>
+                    </>
+                  )}
+                  <View style={s.inline}>
+                    <Text style={[s.title, { flex: 1 }]}>
+                      {learnLabels[ui]}
+                    </Text>
+                    <Switch
+                      accessibilityLabel={learnLabels[ui]}
+                      value={learning}
+                      trackColor={{ true: c.green }}
+                      onValueChange={(v) => {
+                        enable(v);
+                        resetStyle(v);
+                      }}
+                    />
+                  </View>
+                  <Text style={s.sub}>
+                    {
+                      [
+                        "Only style counts are saved on this phone. Turning this off clears them.",
+                        "Csak stílusadatokat mentünk a telefonon. Kikapcsoláskor törlődnek.",
+                        "Solo se guardan recuentos de estilo en el teléfono. Se borran al desactivar.",
+                        "Seuls les compteurs de style restent sur ce téléphone. Les désactiver les efface.",
+                      ][ui]
+                    }
+                  </Text>
+                  {!lines.length && (
+                    <View style={s.row}>
+                      {button(
+                        [
+                          "Try an example",
+                          "Példa megtekintése",
+                          "Ver un ejemplo",
+                          "Voir un exemple",
+                        ][ui],
+                        () => {
+                          reset();
+                          selectTab("live");
+                          D(true);
+                          const source = from < 0 ? 1 : from;
+                          const example = demo(source);
+                          L(example);
+                          offerReplies(
+                            example.map((line, i) => ({
+                              ...line,
+                              translation: examples[to][i],
+                            })),
+                            source,
+                          );
+                        },
+                      )}
+                    </View>
+                  )}
+                </View>
+              </>
+            ) : (
+              <View style={s.card}>
+                <Text style={s.sub}>
+                  {
+                    [
+                      "Stop listening to change your connection or microphone settings.",
+                      "A kapcsolat vagy a mikrofon beállításához állítsd le a figyelést.",
+                      "Detén la escucha para cambiar la conexión o el micrófono.",
+                      "Arrêtez l’écoute pour modifier la connexion ou le microphone.",
+                    ][ui]
+                  }
+                </Text>
+                <Diagnostics
+                  ui={ui}
+                  colors={c}
+                  base={base}
+                  token={token}
+                  certificate={certificate}
+                />
+              </View>
+            )}
+            <View style={s.card}>
+              <Text style={s.heading}>
+                {["About", "Névjegy", "Acerca de", "À propos"][ui]}
+              </Text>
+              <View style={s.inline}>
+                <Image source={yak} style={{ width: 40, height: 40 }} />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={s.title}>Yakkie 0.2.23</Text>
+                  <Text style={s.sub}>
+                    {
+                      [
+                        "Built by KnowAll AI",
+                        "Készítette a KnowAll AI",
+                        "Creada por KnowAll AI",
+                        "Créé par KnowAll AI",
+                      ][ui]
+                    }
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </ScrollView>
+        )}
+        {tab === "live" &&
+          !practising &&
+          !recording &&
+          !busy &&
+          !inlineReply &&
+          !replyAfter &&
+          live.state !== "connecting" &&
+          live.state !== "finishing" && (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                paddingHorizontal: 14,
+                gap: 10,
+                borderTopColor: c.green,
+                borderTopWidth: queue.length ? 0 : 2,
+                backgroundColor: queue.length ? c.surface : c.bg,
+              }}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={sayLabel}
+                accessibilityHint={
+                  [
+                    "Record your own words for translation",
+                    "Saját szöveg felvétele fordításhoz",
+                    "Graba tus palabras para traducirlas",
+                    "Enregistrez vos mots pour les traduire",
+                  ][ui]
+                }
+                onPress={() =>
+                  live.state === "listening" ? live.stop(true) : start(true)
+                }
+                style={({ pressed }) => ({
+                  flexDirection: "row",
+                  justifyContent: "center",
+                  alignItems: "center",
+                  gap: 8,
+                  minHeight: 48,
+                  paddingHorizontal: 16,
+                  paddingVertical: 6,
+                  backgroundColor: queue.length ? c.accent : c.surface,
+                  borderRadius: 15,
+                  flex: 1,
+
+                  marginVertical: split ? 2 : 6,
+                  opacity: pressed ? 0.8 : 1,
+                })}
+              >
+                <Mic size={19} color={queue.length ? c.onAccent : c.green} />
+                <Text
+                  style={{
+                    flexShrink: 1,
+                    color: queue.length ? c.onAccent : c.green,
+                    fontSize: 15,
+                    fontWeight: "700",
+                    textAlign: "center",
+                  }}
+                >
+                  {sayLabel}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  [
+                    "Common phrases",
+                    "Gyakori kifejezések",
+                    "Frases útiles",
+                    "Expressions utiles",
+                  ][ui]
+                }
+                onPress={() => selectTab("phrases")}
+                style={{
+                  minWidth: 48,
+                  height: 48,
+                  borderRadius: 24,
+                  backgroundColor: c.raised,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <BookOpen size={22} color={c.green} />
+              </Pressable>
+            </View>
+          )}
+        {drawer && (
+          <Drawer
+            ui={ui}
+            colors={c}
+            tab={tab}
+            select={selectTab}
+            close={() => showDrawer(false)}
+            status={
+              live.state === "off"
+                ? ""
+                : liveCopy[ui][
+                    live.state === "listening"
+                      ? live.muted
+                        ? 7
+                        : 1
+                      : live.state === "connecting"
+                        ? 3
+                        : 4
+                  ]
+            }
+            stop={() => live.stop()}
+            stopLabel={liveCopy[ui][2]}
+          />
+        )}
+        {render(c)}
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+function styles(c: Palette, landscape: boolean) {
+  return StyleSheet.create({
+    heading: {
+      fontSize: 21,
+      fontWeight: "700",
+      letterSpacing: -0.4,
+      color: c.ink,
+    },
+    title: { fontSize: 17, fontWeight: "600", color: c.ink },
+    sub: { fontSize: 13, lineHeight: 19, color: c.muted },
+    badge: {
+      backgroundColor: c.raised,
+      borderRadius: 10,
+      color: c.muted,
+      fontWeight: "600",
+      fontSize: 13,
+      paddingVertical: 5,
+      paddingHorizontal: 10,
+    },
+    icon: {
+      backgroundColor: c.raised,
+      height: 44,
+      width: 44,
+      borderRadius: 22,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    button: {
+      flexDirection: "row",
+      gap: 6,
+      backgroundColor: c.raised,
+      paddingHorizontal: 14,
+      minHeight: 44,
+      borderRadius: 14,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    active: { backgroundColor: c.accent },
+    inline: { flexDirection: "row", alignItems: "center", gap: 9 },
+    record: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      minHeight: 44,
+      paddingHorizontal: 10,
+      flex: 1,
+      borderRadius: 16,
+      backgroundColor: c.accent,
+    },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      flexWrap: "wrap",
+      gap: 6,
+    },
+    card: {
+      padding: landscape ? 12 : 14,
+      borderWidth: 1,
+      borderColor: c.line,
+      borderRadius: 20,
+      backgroundColor: c.surface,
+      gap: 10,
+    },
+    input: {
+      minHeight: 48,
+      padding: 12,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.line,
+      color: c.ink,
+      backgroundColor: c.bg,
+    },
+  });
+}

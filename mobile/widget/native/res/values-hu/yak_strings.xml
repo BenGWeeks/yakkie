@@ -1,0 +1,10 @@
+<resources>
+    <string name="yak_widget_label">A nap szava</string>
+    <string name="yak_say">Meghallgatás</string>
+    <string name="yak_learn">Tanult nyelv módosítása</string>
+    <string name="yak_translate">Fordítás nyelvének módosítása</string>
+    <string name="yak_missing">Telepíts offline hangot ehhez a nyelvhez</string>
+    <string name="yak_change">Koppints egy nyelvre a váltáshoz</string>
+    <string name="yak_widget_label_lime">A nap szava · Lime</string>
+    <string name="yak_widget_label_paper">A nap szava · Paper</string>
+</resources>

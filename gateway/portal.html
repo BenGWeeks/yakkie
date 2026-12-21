@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Yakkie Gateway</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #020617;
+      color: #f8fafc;
+      font: 16px/1.5 system-ui;
+      margin: auto;
+      padding: clamp(16px, 5vw, 64px);
+      max-width: 1120px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      align-items: start;
+      gap: 20px;
+    }
+    @media (max-width: 760px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+    }
+    section {
+      padding: clamp(16px, 3vw, 32px);
+      background: #0f172a;
+      border-radius: 22px;
+      border: 1px solid #28354a;
+      min-width: 0;
+    }
+    h1 {
+      letter-spacing: -0.045em;
+    }
+    h2 {
+      margin: 0;
+    }
+    p {
+      color: #b6c5d9;
+    }
+    span,
+    output {
+      color: #adfa52;
+    }
+    label {
+      display: block;
+      margin: 14px 0;
+      font-weight: 600;
+    }
+    input,
+    textarea,
+    button {
+      width: 100%;
+      font: inherit;
+      border-radius: 12px;
+      padding: 12px;
+    }
+    input,
+    textarea {
+      background: #020617;
+      border: 1px solid #475569;
+      color: white;
+      margin-top: 5px;
+    }
+    button {
+      cursor: pointer;
+      border: 0;
+      font-weight: bold;
+      color: #020617;
+      background: #9dff0a;
+      margin-top: 8px;
+    }
+    .secondary {
+      background: #1e293b;
+      color: white;
+    }
+    img {
+      display: block;
+      width: 100%;
+      max-width: 360px;
+      background: white;
+      border-radius: 12px;
+      margin: 16px auto;
+    }
+    output {
+      display: block;
+      margin-top: 10px;
+    }
+    #host {
+      overflow-wrap: anywhere;
+    }
+  </style>
+  <h1><span>Yakkie</span> Gateway</h1>
+  <main>
+    <section>
+      <h2>AI services</h2>
+      <p>
+        Use HTTPS for remote services. Local services can use HTTP on loopback.
+      </p>
+      <form>
+        <label
+          >Speech recognition<input
+            name="STT_URL"
+            required
+            type="url"
+            placeholder="…/v1/audio/transcriptions"
+        /></label>
+        <label
+          >Speech model<input name="STT_MODEL" placeholder="Gateway default"
+        /></label>
+        <label
+          >Speaker identification<input
+            name="DIARIZE_URL"
+            required
+            type="url"
+            placeholder="…/diarize"
+        /></label>
+        <label
+          >Translation<input
+            name="TRANSLATE_URL"
+            required
+            type="url"
+            placeholder="…/translate"
+        /></label>
+        <details>
+          <summary>Suggested replies · optional</summary>
+          <label
+            >Ollama<input
+              name="OLLAMA_URL"
+              type="url"
+              placeholder="…/api/generate"
+          /></label>
+          <label
+            >Model<input name="OLLAMA_MODEL" placeholder="Installed model"
+          /></label>
+        </details>
+        <button>Save settings</button>
+        <output id="status"></output>
+      </form>
+    </section>
+    <section>
+      <h2>Connect a phone</h2>
+      <p id="host"></p>
+      <div hidden id="members">
+        <label
+          >Approved public keys
+          <textarea
+            id="keys"
+            rows="3"
+            placeholder="One npub per line"
+            spellcheck="false"
+          ></textarea>
+        </label>
+        <p>
+          Never enter a private key. Removing a public key signs it out
+          immediately.
+        </p>
+        <button id="approve">Save approved keys</button>
+        <output id="saved"></output>
+      </div>
+      <div id="guest">
+        <p>
+          Open Yakkie Settings, choose Self-hosted and tap Scan QR code. Only
+          share the link with the phone you want to pair.
+        </p>
+        <button id="pair">Create pairing code</button>
+        <div hidden id="panel">
+          <img id="qr" alt="One-use Yakkie setup QR code" />
+          <input readonly aria-label="One-use connection link" id="link" />
+          <button class="secondary" id="copy">Copy link</button>
+        </div>
+        <output id="notice"></output>
+      </div>
+      <button class="secondary" id="revoke">Revoke all paired phones</button>
+    </section>
+  </main>
+  <script>
+    const key = location.hash.slice(1);
+    history.replaceState(null, "", "/");
+    const el = (id) => document.getElementById(id);
+    const form = document.querySelector("form");
+    async function request(path, body = {}) {
+      const response = await fetch("/" + path, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + key,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) throw Error();
+      return response.json();
+    }
+    request("load")
+      .then(({ settings, gateway, mode, approved }) => {
+        el("members").hidden = mode === "local";
+        el("guest").hidden = mode === "nostr";
+        el("keys").value = approved.join("\n");
+        if (mode === "mixed") el("pair").textContent = "Invite a guest";
+
+        el("host").textContent = gateway;
+        for (const [name, value] of Object.entries(settings))
+          form.elements.namedItem(name).value = value;
+      })
+      .catch(
+        () =>
+          (el("notice").textContent =
+            "Open the private link from the gateway terminal."),
+      );
+    el("approve").onclick = async () => {
+      const list = el("keys").value.split(/\s+/).filter(Boolean);
+      if (list.some((v) => !/^npub1[a-z0-9]{58}$/.test(v))) {
+        el("saved").textContent =
+          "Only public keys beginning with npub are accepted.";
+        return;
+      }
+      try {
+        await request("allow", list);
+        el("saved").textContent = "Access updated.";
+      } catch {
+        el("saved").textContent = "Check the public keys.";
+      }
+    };
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      try {
+        await request("save", Object.fromEntries(new FormData(form)));
+        el("status").textContent =
+          "Saved. Restart the gateway to apply changes.";
+      } catch {
+        el("status").textContent =
+          "Check the service addresses and model names.";
+      }
+    };
+    let timer;
+    function clearCode() {
+      clearInterval(timer);
+      el("panel").hidden = true;
+      el("qr").removeAttribute("src");
+      el("link").value = "";
+    }
+    el("pair").onclick = async () => {
+      clearCode();
+      try {
+        const end = Date.now() + 120000;
+        const { link, qr } = await request("pair");
+        el("link").value = link;
+        el("qr").src = "data:image/svg+xml;base64," + qr;
+        el("panel").hidden = false;
+        function tick() {
+          const seconds = Math.ceil((end - Date.now()) / 1000);
+          if (seconds <= 0) {
+            clearCode();
+            el("notice").textContent = "Code expired.";
+          } else
+            el("notice").textContent =
+              "Single use · expires in " + seconds + "s";
+        }
+        timer = setInterval(tick, 1000);
+        tick();
+      } catch {
+        el("notice").textContent =
+          "Cannot create a code. Check the portal configuration.";
+      }
+    };
+    el("copy").onclick = async () => {
+      el("link").select();
+      try {
+        await navigator.clipboard.writeText(el("link").value);
+        el("copy").textContent = "Copied";
+        setTimeout(() => (el("copy").textContent = "Copy link"), 1500);
+      } catch {
+        el("copy").textContent = "Select and copy the link above";
+      }
+    };
+    el("revoke").onclick = async () => {
+      if (!confirm("End all signed sessions and revoke all QR pairings?"))
+        return;
+      try {
+        await request("revoke");
+        clearCode();
+        alert("Paired phones disconnected.");
+      } catch {
+        el("notice").textContent = "Could not revoke access.";
+      }
+    };
+  </script>
+</html>
