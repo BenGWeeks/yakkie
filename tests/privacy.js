@@ -14,8 +14,12 @@ const blocked =
   /(^|\/)(\.env.*|.*\.(pem|key|sqlite|db|wav|mp3|m4a|webm|wallet|log|p12))$/i;
 const personal =
   /\/(?:home|Users)\/[^/\s]+\/|[a-z]:\\Users\\|[\w.+-]+@[\w-]+\.[a-z]{2,}\b|\b[\w-]+\.(?:lan|internal|local)\b/i;
-const approvedIcons = new Map(
+const reviewedImages = new Map(
   Object.entries({
+    "docs/screens/oldmenu.jpg":
+      "fdf0c218a8602ecf732573096d6da8010810ec21f803b964793670c553b69c06",
+    "docs/screens/before.jpg":
+      "1f62c447e826101c8665082d59b7613d0d3d786f584dd2fe07de13c146852ffd",
     "mobile/assets/yak-adaptive.png":
       "164a6c3c916e5042b4248b472500d444c388315223e54c5dec4681e82493e87c",
     "mobile/assets/yak-ios.png":
@@ -28,12 +32,12 @@ for (const file of files) {
   const stat = lstatSync(file);
   if (!stat.isFile() || blocked.test(file) || stat.size > 512000)
     throw new Error("Blocked file or size limit: " + file);
-  if (approvedIcons.has(file)) {
+  if (reviewedImages.has(file)) {
     if (
       createHash("sha256").update(readFileSync(file)).digest("hex") !==
-      approvedIcons.get(file)
+      reviewedImages.get(file)
     )
-      throw Error("Review icon before updating its checksum: " + file);
+      throw Error("Review image before updating its checksum: " + file);
     continue;
   }
   const text = readFileSync(file, "utf8");
