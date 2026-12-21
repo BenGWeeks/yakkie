@@ -89,7 +89,8 @@ class Headphones(private val context: ReactApplicationContext) : ReactContextBas
                         val tts = requireNotNull(engine)
                         if (status != TextToSpeech.SUCCESS) return@guard finish("NO_VOICE")
                         val voice = tts.voices.filter {
-                            !it.isNetworkConnectionRequired && it.locale.language == locale.language
+                            !it.isNetworkConnectionRequired && it.locale.language == locale.language &&
+                                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
                         }.maxByOrNull { it.quality + if (it.locale == locale) 1000 else 0 }
                         if (voice == null || tts.setVoice(voice) != TextToSpeech.SUCCESS)
                             return@guard finish("NO_VOICE")
