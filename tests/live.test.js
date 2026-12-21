@@ -201,7 +201,7 @@ test("word hints require whole words on both sides", () => {
 });
 
 import { dismissalHistory } from "../mobile/practice.js";
-import { hasMoreBelow, followTranscript } from "../mobile/liveQueue.js";
+import { hasMoreBelow, transcriptMode } from "../mobile/liveQueue.js";
 test("dismissal filters recycled options in queued and later suggestions until clear", () => {
   const history = dismissalHistory();
   const card = (question, ...texts) => ({
@@ -223,12 +223,34 @@ test("dismissal filters recycled options in queued and later suggestions until c
   history.clear();
   assert.deepEqual(history.keep(a), a);
 });
-test("follow through small drags and resizes, pause on intentional scrollback", () => {
-  assert.equal(followTranscript(true, 200, 190, 100), true);
-  assert.equal(followTranscript(true, null, 110, 100), true);
-  assert.equal(followTranscript(true, 200, 110, 90), false);
-  assert.equal(followTranscript(false, null, 120, 80), false);
-  assert.equal(followTranscript(false, 100, 190, 10), true);
+test("even a small scrollback pauses through new clips and dock resizing", () => {
+  const dragging = transcriptMode("following", "drag");
+  assert.equal(dragging, "dragging");
+  const paused = transcriptMode(
+    dragging,
+    "release",
+    hasMoreBelow(1000, 400, 590, 3),
+  );
+  assert.equal(paused, "paused");
+  for (const action of ["layout", "append", "interrupt", "settle"])
+    assert.equal(transcriptMode(paused, action, false), "paused");
+  assert.equal(transcriptMode(paused, "jump"), "following");
+});
+test("resume on dragging or flinging back to the last visible card", () => {
+  const drag = transcriptMode("paused", "drag");
+  const bottom = hasMoreBelow(1000, 400, 597, 3);
+  assert.equal(transcriptMode(drag, "release", bottom), "following");
+  const fling = transcriptMode(transcriptMode(drag, "release", true), "fling");
+  assert.equal(transcriptMode(fling, "settle", true), "paused");
+  assert.equal(transcriptMode(fling, "settle", bottom), "following");
+  assert.equal(
+    transcriptMode(transcriptMode(fling, "drag"), "settle", false),
+    "dragging",
+  );
+  assert.equal(
+    transcriptMode(transcriptMode(fling, "jump"), "settle", true),
+    "following",
+  );
 });
 import { setupFile } from "../mobile/setupLink.js";
 test("setup files keep the address and credentials together", () => {

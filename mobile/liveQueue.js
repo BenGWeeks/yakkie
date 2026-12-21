@@ -89,11 +89,18 @@ export function liveQueue(
   };
 }
 
-export function followTranscript(following, dragStart, offset, distance) {
-  if (distance <= 28) return true;
-  if (dragStart !== null && dragStart - offset >= 36 && distance >= 48)
-    return false;
-  return following;
+// Only a user gesture finishing at the bottom or an explicit jump can
+// release a paused transcript. Layout and data changes are not gestures.
+export function transcriptMode(mode, action, below = true) {
+  if (action === "jump") return "following";
+  if (action === "drag") return "dragging";
+  if (action === "interrupt") return mode === "following" ? mode : "paused";
+  if (action === "release" && mode === "dragging")
+    return below ? "paused" : "following";
+  if (action === "fling" && mode === "paused") return "coasting";
+  if (action === "settle" && mode === "coasting")
+    return below ? "paused" : "following";
+  return mode;
 }
 
 export function hasMoreBelow(height, viewport, offset, bottomSpace = 0) {

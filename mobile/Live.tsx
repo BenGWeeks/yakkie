@@ -22,6 +22,7 @@ import {
   Text,
   View,
   FlatList,
+  type NativeScrollEvent,
   ActivityIndicator,
 } from "react-native";
 
@@ -38,7 +39,7 @@ import {
 import { logLive, sendClip, testConnection, type Line } from "./clip";
 import { copy, mic, codes, languageNames } from "./copy";
 import { cleanTurn } from "./practice";
-import { liveQueue, followTranscript } from "./liveQueue";
+import { liveQueue, transcriptMode, hasMoreBelow } from "./liveQueue";
 import type { Palette } from "./appearance";
 
 export const liveCopy = [
@@ -474,17 +475,29 @@ export function LiveScreen({
   const contentHeight = useRef(0),
     viewport = useRef(0);
 
-  const following = useRef(true),
-    drag = useRef<number | null>(null);
-  function followNow(value: boolean) {
-    if (following.current === value) return;
-    following.current = value;
-    // Keep a stable window even when the 160-line live buffer rolls over.
-    hold(value ? null : lines);
+  const mode = useRef("following");
+  function scrollAction(action: string, e?: NativeScrollEvent) {
+    const below = e
+      ? hasMoreBelow(
+          e.contentSize.height,
+          e.layoutMeasurement.height,
+          e.contentOffset.y,
+          cardMargin,
+        )
+      : true;
+    const before = mode.current;
+    mode.current = transcriptMode(before, action, below);
+    if (mode.current === "following") {
+      if (before !== "following") hold(null);
+      latest();
+    } else if (before === "following") {
+      // Freeze the visible window even when the live buffer rolls over.
+      hold(lines);
+    }
   }
   function latest() {
     requestAnimationFrame(() => {
-      if (following.current && drag.current === null)
+      if (mode.current === "following")
         list.current?.scrollToOffset({
           offset: Math.max(0, contentHeight.current - viewport.current),
           animated: false,
@@ -492,22 +505,12 @@ export function LiveScreen({
     });
   }
   useEffect(() => {
-    // Resizing the dock or finishing a fling can expose the last card
-    // without another drag. Release the frozen snapshot in that case.
-    if (!follow && !gap.below && drag.current === null) {
-      following.current = true;
-      hold(null);
-    }
-  }, [follow, gap.below]);
-  useEffect(() => {
-    latest();
+    if (follow) latest();
   }, [lines, follow]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
-        drag.current = null;
-        latest();
-      }
+      if (state === "active") latest();
+      else mode.current = transcriptMode(mode.current, "interrupt");
     });
     return () => sub.remove();
   }, []);
@@ -715,50 +718,16 @@ export function LiveScreen({
           style={{ flex: 1 }}
           data={held ?? lines}
           keyExtractor={(line, i) => String(line.start) + "-" + i}
-          onScrollBeginDrag={({ nativeEvent: e }) => {
-            drag.current = e.contentOffset.y;
-          }}
-          onScroll={(event) => {
-            gap.events.onScroll(event);
-            const e = event.nativeEvent;
-            if (drag.current === null) return;
-            const next = followTranscript(
-              following.current,
-              drag.current,
-              e.contentOffset.y,
-              e.contentSize.height -
-                e.layoutMeasurement.height -
-                e.contentOffset.y,
-            );
-            if (next !== following.current) followNow(next);
-          }}
+          onScrollBeginDrag={() => scrollAction("drag")}
+          onScroll={gap.events.onScroll}
           onScrollEndDrag={(event) => {
             gap.events.onScrollEndDrag(event);
-            const e = event.nativeEvent;
-            followNow(
-              followTranscript(
-                following.current,
-                drag.current,
-                e.contentOffset.y,
-                e.contentSize.height -
-                  e.layoutMeasurement.height -
-                  e.contentOffset.y,
-              ),
-            );
-            drag.current = null;
-            latest();
+            scrollAction("release", event.nativeEvent);
           }}
+          onMomentumScrollBegin={() => scrollAction("fling")}
           onMomentumScrollEnd={(event) => {
             gap.events.onMomentumScrollEnd(event);
-            const e = event.nativeEvent;
-            if (
-              e.contentSize.height -
-                e.layoutMeasurement.height -
-                e.contentOffset.y <=
-              12
-            )
-              followNow(true);
-            latest();
+            scrollAction("settle", event.nativeEvent);
           }}
           scrollEventThrottle={gap.events.scrollEventThrottle}
           onContentSizeChange={(_, height) => {
@@ -893,16 +862,8 @@ export function LiveScreen({
             </View>
           )}
         />
-        {gap.below && (
-          <Jump
-            ui={ui}
-            colors={c}
-            onPress={() => {
-              drag.current = null;
-              followNow(true);
-              latest();
-            }}
-          />
+        {held && (gap.below || held !== lines) && (
+          <Jump ui={ui} colors={c} onPress={() => scrollAction("jump")} />
         )}
       </View>
       {dictating && (

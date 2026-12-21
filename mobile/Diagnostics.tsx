@@ -63,7 +63,7 @@ export function Diagnostics({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const report = [
-    "Yakkie 0.2.31",
+    "Yakkie 0.2.32",
     Platform.OS + " " + Platform.Version,
     ...logs,
   ].join("\n");
