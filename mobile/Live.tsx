@@ -1,3 +1,4 @@
+import { stats } from "./speechStats";
 import { localSession, modelError, onDevice, type Mode } from "./deviceSpeech";
 import { recognizer } from "./recognition";
 import { hear, stopHear } from "./Headphones";
@@ -114,7 +115,13 @@ export const liveCopy = [
     "Parlez pour voir les traductions.",
   ],
 ];
-type Part = { uri: string; offset: number; group?: string[] };
+type Part = {
+  queuedAt: number;
+  durationMs: number;
+  uri: string;
+  offset: number;
+  group?: string[];
+};
 type Event = Part & { session: string; kind: string; value: number };
 const native = NativeModules.YakkieGateway;
 export const supportsLive = !!native?.startLive;
@@ -168,6 +175,7 @@ export function useLive(params: Params) {
   >("off");
   const [missed, setMissed] = useState(0);
   const [warning, warn] = useState("");
+  const [modelName, setModelName] = useState("");
   const [local, setLocal] = useState(false);
   const [count, progress] = useState(0);
   const [muted, mute] = useState(false);
@@ -228,6 +236,9 @@ export function useLive(params: Params) {
     let drain: ReturnType<typeof setTimeout> | undefined;
     let failure: string | undefined;
     const offline = localSession();
+    setModelName(offline.modelName);
+    const track = stats.session();
+    const source = () => (device ? offline.modelName : "Gateway");
     let device = params.recognition === "device";
     setLocal(device);
     const route = recognizer(
@@ -275,13 +286,23 @@ export function useLive(params: Params) {
     const queue = liveQueue(
       async (part: Part, signal: AbortSignal, batch: Part[]) => {
         activity.current.sending = Date.now();
+        const start = performance.now();
         try {
-          return await route.run(
+          const result = await route.run(
             batch.length > 1
               ? { ...part, group: batch.map((x) => x.uri) }
               : part,
             signal,
           );
+          const end = performance.now();
+          if (!closed && !signal.aborted)
+            track(source(), {
+              count: batch.length,
+              elapsed: end - start,
+              duration: batch.reduce((n, x) => n + x.durationMs, 0),
+              delay: batch.reduce((n, x) => n + end - x.queuedAt, 0),
+            });
+          return result;
         } finally {
           if (!closed) activity.current.sending = null;
         }
@@ -296,8 +317,12 @@ export function useLive(params: Params) {
         if (!device) logLive("CONNECTION");
         stop(false, false, device ? modelError[ui] : serviceWarning(code, ui));
       },
-      progress,
+      (count: number, waiting: number) => {
+        progress(count);
+        if (waiting && !closed) track(source(), { waiting });
+      },
       (why: string) => {
+        track(source(), { missed: 1 });
         logLive(why === "backlog" ? "BACKLOG" : "UPLOAD_SKIPPED");
         setMissed((n) => n + 1);
       },
@@ -308,7 +333,7 @@ export function useLive(params: Params) {
       if (e.kind === "level") activity.current.frame = Date.now();
       if (e.kind === "chunk") {
         activity.current.clip = Date.now();
-        queue.add(e);
+        queue.add({ ...e, queuedAt: performance.now() });
       }
       if (e.kind === "error") {
         logLive("MIC_ERROR");
@@ -479,6 +504,7 @@ export function useLive(params: Params) {
     count,
     health,
     onPhone: local,
+    modelName,
     missed,
     muted,
     start,
@@ -818,7 +844,7 @@ export function LiveScreen({
         </View>
         {live.onPhone && ready && (
           <Text style={{ color: c.muted, fontSize: 12 }}>
-            {onDevice[ui]} · Whisper Base
+            {onDevice[ui]} · Whisper {live.modelName}
             {to !== 0
               ? [
                   " · Transcript only",

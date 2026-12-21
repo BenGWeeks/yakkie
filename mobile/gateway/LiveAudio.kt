@@ -172,6 +172,7 @@ internal class LiveAudio(private val context: ReactApplicationContext) : Lifecyc
                     emit(run, "chunk") {
                         putString("uri", Uri.fromFile(file).toString())
                         putDouble("offset", offset)
+                        putInt("durationMs", detector.samples * 1000 / RATE)
                     }
                     sent = true
                 }
