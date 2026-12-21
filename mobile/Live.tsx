@@ -39,7 +39,12 @@ import {
 import { logLive, sendClip, testConnection, type Line } from "./clip";
 import { copy, mic, codes, languageNames } from "./copy";
 import { cleanTurn } from "./practice";
-import { liveQueue, transcriptMode, hasMoreBelow } from "./liveQueue";
+import {
+  liveQueue,
+  transcriptMode,
+  hasMoreBelow,
+  listeningHealth,
+} from "./liveQueue";
 import type { Palette } from "./appearance";
 
 export const liveCopy = [
@@ -125,6 +130,28 @@ type Params = {
   publish: (lines: Line[], offset: number) => void;
   done: (reply: boolean) => void;
 };
+const healthText = {
+  MIC_STALLED: [
+    "Mic stalled · Stop and restart",
+    "A mikrofon leállt · Indítsd újra",
+    "Micrófono bloqueado · Reinicia",
+    "Micro bloqué · Relancer",
+  ],
+  SLOW_CLIP: [
+    "Waiting for gateway",
+    "Várakozás az átjáróra",
+    "Esperando al servidor",
+    "En attente du serveur",
+  ],
+  QUEUED: ["Catching up", "Felzárkózás", "En cola", "En attente"],
+  PROCESSING: ["Processing", "Feldolgozás", "Procesando", "Traitement"],
+  NO_SPEECH: [
+    "No speech detected",
+    "Nincs észlelt beszéd",
+    "Sin voz detectada",
+    "Aucune parole détectée",
+  ],
+};
 export function useLive(params: Params) {
   const [state, show] = useState<
     "off" | "connecting" | "listening" | "finishing"
@@ -133,6 +160,32 @@ export function useLive(params: Params) {
   const [warning, warn] = useState("");
   const [count, progress] = useState(0);
   const [muted, mute] = useState(false);
+  const [health, setHealth] =
+    useState<ReturnType<typeof listeningHealth>>("LISTENING");
+  const activity = useRef<{
+    frame: number;
+    clip: number;
+    sending: number | null;
+  }>({ frame: 0, clip: 0, sending: null });
+  useEffect(() => {
+    if (state !== "listening" || muted) return;
+    function check() {
+      const { frame, clip, sending } = activity.current;
+      setHealth(listeningHealth(Date.now(), frame, clip, sending, count));
+    }
+    const timer = setInterval(check, 1000);
+    return () => clearInterval(timer);
+  }, [state, muted, count]);
+  useEffect(() => {
+    if (
+      state === "listening" &&
+      !muted &&
+      (health === "MIC_STALLED" ||
+        health === "SLOW_CLIP" ||
+        health === "NO_SPEECH")
+    )
+      logLive(health);
+  }, [health, state, muted]);
   const current = useRef<{
     session: string;
     stop: (flush: boolean, reply?: boolean, reason?: string) => void;
@@ -159,26 +212,34 @@ export function useLive(params: Params) {
     show("connecting");
     setMissed(0);
     progress(0);
+    setHealth("LISTENING");
     mute(false);
     let drain: ReturnType<typeof setTimeout> | undefined;
     let failure: string | undefined;
     const queue = liveQueue(
-      (part: Part, signal: AbortSignal) =>
-        sendClip(
-          part.uri,
-          base,
-          token,
-          codes[from],
-          codes[to],
-          signal,
-          certificate,
-          ui === 0 && (from === -1 || from === 0) ? codes[destination] : "",
-          true,
-          replyStyle(),
-        ),
+      async (part: Part, signal: AbortSignal) => {
+        activity.current.sending = Date.now();
+        try {
+          return await sendClip(
+            part.uri,
+            base,
+            token,
+            codes[from],
+            codes[to],
+            signal,
+            certificate,
+            ui === 0 && (from === -1 || from === 0) ? codes[destination] : "",
+            true,
+            replyStyle(),
+          );
+        } finally {
+          if (!closed) activity.current.sending = null;
+        }
+      },
       (lines: Line[], offset: number) => {
         const valid = cleanTurn(lines);
         if (valid.length) publish(valid, offset);
+        else logLive("NO_TRANSCRIPT");
       },
       dispose,
       (_kind: string, code?: string) => {
@@ -193,7 +254,11 @@ export function useLive(params: Params) {
     );
     const audio = DeviceEventEmitter.addListener("YakkieLive", (e: Event) => {
       if (e.session !== session) return;
-      if (e.kind === "chunk") queue.add(e);
+      if (e.kind === "level") activity.current.frame = Date.now();
+      if (e.kind === "chunk") {
+        activity.current.clip = Date.now();
+        queue.add(e);
+      }
       if (e.kind === "error") {
         logLive("MIC_ERROR");
         stop(false, false, mic[ui][6]);
@@ -281,6 +346,7 @@ export function useLive(params: Params) {
         stop(false);
         return;
       }
+      activity.current = { frame: Date.now(), clip: Date.now(), sending: null };
       started = true;
       await native.startLive(
         session,
@@ -311,7 +377,12 @@ export function useLive(params: Params) {
         if (id !== speaking.current || current.current !== handle) return;
         void native
           .muteLive(handle.session, false)
-          .then(() => mute(false))
+          .then(() => {
+            if (current.current !== handle) return;
+            activity.current.frame = activity.current.clip = Date.now();
+            setHealth("LISTENING");
+            mute(false);
+          })
           .catch(() => handle.stop(false, false, mic[ui][6]));
       }, 350);
     try {
@@ -339,6 +410,7 @@ export function useLive(params: Params) {
     warning,
     warn,
     count,
+    health,
     missed,
     muted,
     start,
@@ -627,7 +699,9 @@ export function LiveScreen({
                 color: active ? c.green : c.ink,
               }}
             >
-              {compactStatus}
+              {active && live.count === 1 && live.health === "PROCESSING"
+                ? healthText.PROCESSING[ui]
+                : compactStatus}
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -651,12 +725,6 @@ export function LiveScreen({
               />
             </Pressable>
           </View>
-          {!!live.count && !dictating && width >= 390 && (
-            <ActivityIndicator
-              accessibilityLabel={String(live.count)}
-              color={c.green}
-            />
-          )}
           {singleRow && !dictating && width > 520 && languagesButton}
           {!dictating && (
             <Pressable
@@ -680,6 +748,20 @@ export function LiveScreen({
             </Pressable>
           )}
         </View>
+        {active &&
+          live.health !== "LISTENING" &&
+          live.health !== "PROCESSING" && (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{
+                fontSize: 13,
+                color: live.health === "QUEUED" ? c.muted : "#C58424",
+              }}
+            >
+              {healthText[live.health][ui]}
+              {live.count > 1 ? " · " + live.count : ""}
+            </Text>
+          )}
         {live.missed > 0 && (
           <Text style={{ fontSize: 12, color: c.muted }}>
             {

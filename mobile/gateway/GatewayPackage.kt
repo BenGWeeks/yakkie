@@ -82,7 +82,7 @@ class GatewayModule(private val context: ReactApplicationContext) : ReactContext
             require(request.url.isHttps)
             val call = client
                 .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
-                .callTimeout(if (probe) 12L else 90L, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).build().newCall(request)
+                .callTimeout(if (probe) 12L else if (style.isNotEmpty()) 20L else 90L, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).build().newCall(request)
             calls[id] = call
             call.enqueue(object : okhttp3.Callback {
                 override fun onFailure(call: Call, e: IOException) {

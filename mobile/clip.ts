@@ -146,6 +146,10 @@ export function logLive(
     | "BACKGROUND"
     | "CAPTURE_ENDED"
     | "MIC_ERROR"
+    | "MIC_STALLED"
+    | "SLOW_CLIP"
+    | "NO_SPEECH"
+    | "NO_TRANSCRIPT"
     | "CONNECTION"
     | "BACKLOG"
     | "UPLOAD_SKIPPED",
@@ -213,7 +217,7 @@ export async function sendClip(...args: Parameters<typeof upload>) {
     cert = args[6] || "";
   try {
     const lines = await upload(...args);
-    record(false, "OK", start, cert);
+    record(false, lines.length ? "OK" : "NO_AUDIO", start, cert);
     return lines;
   } catch (e) {
     record(false, args[5].aborted ? "CANCELLED" : failure(e), start, cert);
