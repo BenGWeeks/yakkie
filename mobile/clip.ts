@@ -1,4 +1,4 @@
-import { entry } from "./diagnosticEntry";
+import { entry, appendEvent, settingEntry } from "./diagnosticEntry";
 import { NativeModules, Platform } from "react-native";
 let requestNumber = 0;
 
@@ -134,15 +134,22 @@ export function clearHistory() {
   events = [];
   listeners.forEach((f) => f());
 }
-function record(probe: boolean, code: unknown, start: number, cert: string) {
-  events = [
-    ...events.slice(-5),
-    entry(probe, code, Date.now() - start, !!cert),
-  ];
+function append(message: string | null) {
+  if (!message) return;
+  events = appendEvent(events, message);
   listeners.forEach((f) => f());
+}
+export function logSetting(key: string, value: string) {
+  append(settingEntry(key, value));
+}
+function record(probe: boolean, code: unknown, start: number, cert: string) {
+  append(entry(probe, code, Date.now() - start, !!cert));
 }
 export function logLive(
   code:
+    | "START"
+    | "STOP"
+    | "FALLBACK"
     | "BACKGROUND"
     | "CAPTURE_ENDED"
     | "MIC_ERROR"
@@ -154,8 +161,7 @@ export function logLive(
     | "BACKLOG"
     | "UPLOAD_SKIPPED",
 ) {
-  events = [...events.slice(-5), "LIVE · " + code];
-  listeners.forEach((f) => f());
+  append("LIVE · " + code);
 }
 function failure(e: unknown) {
   return (e as { code?: unknown })?.code;
@@ -287,6 +293,5 @@ export async function translateText(
 }
 
 export function logDevice(result: "OK" | "NO_AUDIO" | "ERROR", ms: number) {
-  events = [...events.slice(-5), "DEVICE · " + result + " · " + ms + "ms"];
-  listeners.forEach((f) => f());
+  append("DEVICE · " + result + " · " + Math.max(0, ms) + "ms");
 }

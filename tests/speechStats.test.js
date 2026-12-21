@@ -21,7 +21,9 @@ test("speech diagnostics weight grouped results by clip and compare separate ses
   next("Gateway", { count: 1 });
   assert.deepEqual(Object.keys(store.snapshot()), ["Base", "Gateway"]);
   const row = store.snapshot().Base;
+  assert.ok(Number.isFinite(row.updated));
   assert.deepEqual(row, {
+    updated: row.updated,
     peak: 5400,
     count: 4,
     duration: 10000,

@@ -64,12 +64,13 @@ export function Diagnostics({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const metrics = useSyncExternalStore(stats.subscribe, stats.snapshot);
-  const report = [
-    "Yakkie 0.2.37",
+  const [all, expand] = useState(false);
+  const header = [
+    "Yakkie 0.2.38",
     Platform.OS + " " + Platform.Version,
     ...Object.entries(metrics).map(([key, row]) => summary(key, row, ui)),
-    ...logs,
-  ].join("\n");
+  ];
+  const report = [...header, ...logs].join("\n");
   async function run() {
     if (busy) return;
     setBusy(true);
@@ -116,12 +117,29 @@ export function Diagnostics({
       {(!!logs.length || Object.keys(metrics).length > 0) && (
         <Fold section="logs" colors={c} ui={ui}>
           <Text selectable style={{ color: c.ink, fontSize: 13 }}>
-            {report}
+            {all ? report : [...header, ...logs.slice(0, 8)].join("\n")}
           </Text>
+          {logs.length > 8 &&
+            action(
+              Activity,
+              all
+                ? ["Show less", "Kevesebb", "Mostrar menos", "Voir moins"][ui]
+                : [
+                    "Show all events",
+                    "Összes esemény",
+                    "Ver todos los eventos",
+                    "Voir tous les événements",
+                  ][ui] +
+                    " (" +
+                    logs.length +
+                    ")",
+              () => expand(!all),
+            )}
           {action(Share2, l[1], () => {
             void Share.share({ message: report }).catch(() => {});
           })}
           {action(Trash2, l[2], () => {
+            expand(false);
             stats.clear();
             clearHistory();
             setStatus("");
