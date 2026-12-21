@@ -8,13 +8,13 @@
       "resizeMode": "contain",
       "backgroundColor": "#020617"
     },
-    "version": "0.2.32",
+    "version": "0.2.33",
     "orientation": "default",
     "platforms": ["ios", "android"],
     "android": {
       "package": "ie.getyakk.yakkie",
       "allowBackup": false,
-      "versionCode": 34,
+      "versionCode": 35,
       "adaptiveIcon": {
         "foregroundImage": "./assets/yak-adaptive.png",
         "backgroundColor": "#020617"

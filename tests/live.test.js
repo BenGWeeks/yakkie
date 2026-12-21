@@ -239,7 +239,9 @@ test("even a small scrollback pauses through new clips and dock resizing", () =>
 test("resume on dragging or flinging back to the last visible card", () => {
   const drag = transcriptMode("paused", "drag");
   const bottom = hasMoreBelow(1000, 400, 597, 3);
-  assert.equal(transcriptMode(drag, "release", bottom), "following");
+  const released = transcriptMode(drag, "release", bottom);
+  assert.equal(released, "settling");
+  assert.equal(transcriptMode(released, "quiet", bottom), "following");
   const fling = transcriptMode(transcriptMode(drag, "release", true), "fling");
   assert.equal(transcriptMode(fling, "settle", true), "paused");
   assert.equal(transcriptMode(fling, "settle", bottom), "following");
@@ -384,4 +386,19 @@ test("the latest arrow ignores blank space below the last visible card", () => {
     assert.equal(hasMoreBelow(height, 450, 500, space), false);
     assert.equal(hasMoreBelow(400 + space, 400, 0, space), false);
   }
+});
+
+test("a late fling after lifting at the bottom never triggers a jump back", () => {
+  const release = transcriptMode("dragging", "release", false);
+  assert.equal(release, "settling");
+  const moving = transcriptMode(release, "fling");
+  assert.equal(moving, "coasting");
+  assert.equal(transcriptMode(moving, "quiet", false), "coasting");
+  assert.equal(transcriptMode(moving, "settle", true), "paused");
+  assert.equal(transcriptMode(release, "quiet", true), "paused");
+  assert.equal(
+    transcriptMode(transcriptMode(release, "drag"), "quiet", false),
+    "dragging",
+  );
+  assert.equal(transcriptMode(release, "jump"), "following");
 });
