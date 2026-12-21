@@ -58,3 +58,13 @@ test("position requires a direction signal", () => {
   assert.equal(hud("A", "Hello", "Hi", undefined).side, "center");
   assert.equal(hud("B", "Hello", "Hi", "left").side, "left");
 });
+test("single voices stay unnumbered across clips and ambiguous lines do not create voices", () => {
+  const [a] = clipSpeakers([{ id: 0 }, { id: -1 }, { id: 0 }], 1);
+  const [b] = clipSpeakers([{ id: 0 }], 2);
+  assert.ok(a.solo && b.solo);
+  assert.notEqual(speakerKey(a), speakerKey(b));
+  assert.ok(
+    clipSpeakers([{ id: 0 }, { id: 1 }], 3).every((line) => !line.solo),
+  );
+  assert.equal(clipSpeakers([{ id: 0 }], undefined)[0].solo, false);
+});

@@ -339,11 +339,25 @@ export default function App() {
       [speakerKey(line)]: value.trim(),
     }));
   }
-  function label(line: Pick<Line, "id" | "clip">) {
+  function label(line: Pick<Line, "id" | "clip" | "solo">) {
     if (line.id < 0) return t[2];
-    const noun =
-      line.clip === undefined ? t[1] : ["Voice", "Hang", "Voz", "Voix"][ui];
-    return names[speakerKey(line)] || noun + " " + (line.id + 1);
+    const name = names[speakerKey(line)];
+    if (name) return name;
+    if (line.clip === undefined) return t[1] + " " + (line.id + 1);
+    if (line.solo)
+      return ["Unidentified", "Ismeretlen", "Sin identificar", "Non identifié"][
+        ui
+      ];
+    return (
+      [
+        "Voice in clip",
+        "Hang a részletben",
+        "Voz del fragmento",
+        "Voix de l’extrait",
+      ][ui] +
+      " " +
+      (line.id + 1)
+    );
   }
   function button(
     text: string,
@@ -780,7 +794,7 @@ export default function App() {
   function assign(id: number) {
     L(
       lines.map((line, j) =>
-        j === editing ? { ...line, id, clip: undefined } : line,
+        j === editing ? { ...line, id, clip: undefined, solo: false } : line,
       ),
     );
     E(-1);
@@ -1242,7 +1256,10 @@ export default function App() {
                           s.card,
                           {
                             borderLeftWidth: 3,
-                            borderLeftColor: speakerColor(c, line.id),
+                            borderLeftColor: speakerColor(
+                              c,
+                              line.solo ? -1 : line.id,
+                            ),
                             borderTopLeftRadius: 5,
                             borderBottomLeftRadius: 5,
                           },
@@ -1269,12 +1286,18 @@ export default function App() {
                                 width: 10,
                                 height: 10,
                                 borderRadius: 5,
-                                backgroundColor: speakerColor(c, line.id),
+                                backgroundColor: speakerColor(
+                                  c,
+                                  line.solo ? -1 : line.id,
+                                ),
                               }}
                             />
                             <Text
                               style={{
-                                color: speakerColor(c, line.id),
+                                color: speakerColor(
+                                  c,
+                                  line.solo ? -1 : line.id,
+                                ),
                                 fontWeight: "600",
                                 fontSize: 15,
                                 flexShrink: 1,
@@ -1928,7 +1951,7 @@ export default function App() {
               <View style={s.inline}>
                 <Image source={yak} style={{ width: 40, height: 40 }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.title}>Yakkie 0.2.29</Text>
+                  <Text style={s.title}>Yakkie 0.2.30</Text>
                   <Text style={s.sub}>
                     {
                       [

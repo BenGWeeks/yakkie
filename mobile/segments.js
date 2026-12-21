@@ -37,7 +37,7 @@ export const speakerLimit = 10;
 
 export function clipSpeakers(lines, clip) {
   const slots = new Map();
-  return lines.map((line) => {
+  for (const line of lines) {
     if (
       Number.isSafeInteger(line.id) &&
       line.id >= 0 &&
@@ -45,8 +45,14 @@ export function clipSpeakers(lines, clip) {
       !slots.has(line.id)
     )
       slots.set(line.id, slots.size);
-    return { ...line, clip, id: slots.get(line.id) ?? -1 };
-  });
+  }
+  const solo = clip !== undefined && slots.size === 1;
+  return lines.map((line) => ({
+    ...line,
+    clip,
+    solo,
+    id: slots.get(line.id) ?? -1,
+  }));
 }
 
 export function speakerKey(line) {

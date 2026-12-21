@@ -790,7 +790,7 @@ export function LiveScreen({
                 borderRadius: 16,
                 marginVertical: cardMargin,
                 borderLeftWidth: 3,
-                borderLeftColor: speakerColor(c, item.id),
+                borderLeftColor: speakerColor(c, item.solo ? -1 : item.id),
                 borderTopLeftRadius: 5,
                 borderBottomLeftRadius: 5,
                 gap: 6,
@@ -801,7 +801,7 @@ export function LiveScreen({
               >
                 <View
                   style={{
-                    backgroundColor: speakerColor(c, item.id),
+                    backgroundColor: speakerColor(c, item.solo ? -1 : item.id),
                     width: 7,
                     height: 7,
                     borderRadius: 4,
@@ -809,7 +809,7 @@ export function LiveScreen({
                 />
                 <Text
                   style={{
-                    color: speakerColor(c, item.id),
+                    color: speakerColor(c, item.solo ? -1 : item.id),
                     flex: 1,
                     fontSize: 13,
                     fontWeight: "700",
