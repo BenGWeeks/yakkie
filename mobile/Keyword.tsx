@@ -2,27 +2,25 @@ import { View, Pressable, Text } from "react-native";
 import { GraduationCap, Volume2 } from "lucide-react-native";
 import type { Palette } from "./appearance";
 import type { Line } from "./clip";
-import { codes } from "./copy";
-import { keyword } from "./vocabulary";
+
+import { words } from "./vocabulary";
 import { hungarianGuide } from "./practice";
 export function Keyword({
   learn,
   line,
-  from,
   ui,
   colors,
   play,
 }: {
   learn: (word: string, lang: number) => void;
   line: Line;
-  from: number;
   ui: number;
   colors: Palette;
   play: (text: string, lang: number, slow: boolean) => void;
 }) {
-  const lang = line.language ? codes.indexOf(line.language) : from;
-  const match = keyword(line.text, line.translation, lang, ui);
-  if (!match) return null;
+  if (!line.tip || line.tip.lang === ui) return null;
+  const { id, lang } = line.tip;
+  const match = { word: words[id][lang], meaning: words[id][ui] };
   const hint = lang === 1 && ui === 0 ? hungarianGuide(match.word) : "";
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>

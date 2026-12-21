@@ -288,7 +288,86 @@ def typed_reply(raw):
     return personal_reply(words, source, target)
 
 
-def process(audio, source, target, reply=None, style=None):
+# Only authenticated live requests can opt into short-lived matching.
+_voice_sessions = {}
+_voice_lock = threading.Lock()
+
+
+def voice_key(auth, conversation):
+    if os.getenv("YAKKIE_MATCH_VOICES") != "1" or not re.fullmatch(
+        r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", conversation
+    ):
+        return None
+    return hmac.digest(auth, conversation.encode("ascii"), "sha256")
+
+
+def clean_vector(profile):
+    seconds = profile.get("cleanSeconds")
+    vector = profile.get("embedding")
+    if (type(seconds) not in (int, float) or not 1.5 <= seconds <= 61
+            or not isinstance(vector, list) or not 1 <= len(vector) <= 2048
+            or not all(type(x) in (float, int) and -1 <= x <= 1 for x in vector)):
+        return None
+    norm = math.sqrt(sum(x*x for x in vector))
+    return [x/norm for x in vector] if norm > 0 else None
+
+
+def match_voices(lines, profiles, anchors):
+    # Score all voices against the same snapshot. Never merge two local
+    # voices into one person, or train an anchor on its own predictions.
+    candidates = {}
+    present = {line["id"] for line in lines if line["id"] >= 0}
+    for profile in profiles:
+        if not isinstance(profile, dict):
+            continue
+        local = profile.get("speaker")
+        if type(local) is int and local in present:
+            candidates[local] = clean_vector(profile) if local not in candidates else None
+    matches = {}
+    new = {}
+    for local, vector in candidates.items():
+        if not vector or (anchors and len(vector) != len(anchors[0])):
+            continue
+        scores = sorted(((sum(x*y for x, y in zip(vector, anchor)), i)
+                         for i, anchor in enumerate(anchors)), reverse=True)
+        if not scores or scores[0][0] < 0.35:
+            new[local] = vector
+        elif scores[0][0] >= 0.70 and (len(scores) == 1 or scores[0][0]-scores[1][0] >= 0.12):
+            matches[local] = scores[0][1]
+    unique = {k: v for k, v in matches.items() if list(matches.values()).count(v) == 1}
+    for local, vector in new.items():
+        if not anchors or len(vector) == len(anchors[0]):
+            unique[local] = len(anchors)
+            anchors.append(vector)
+    for line in lines:
+        line["id"] = unique.get(line["id"], -1)
+
+
+def attribute(lines, profiles, key):
+    with _voice_lock:
+        if key in _voice_sessions:
+            scope, anchors, old = _voice_sessions.pop(key)
+            old.cancel()
+        else:
+            scope, anchors = secrets.token_hex(16), []
+        if len(_voice_sessions) >= 16:
+            _voice_sessions.pop(next(iter(_voice_sessions)))[2].cancel()
+
+        def expire():
+            with _voice_lock:
+                if key in _voice_sessions and _voice_sessions[key][2] is threading.current_thread():
+                    del _voice_sessions[key]
+
+        expiry = threading.Timer(300, expire)
+        expiry.daemon = True
+        _voice_sessions[key] = (scope, anchors, expiry)
+        expiry.start()
+        match_voices(lines, profiles, anchors)
+        for line in lines:
+            line["voiceScope"] = scope
+
+
+def process(audio, source, target, reply=None, style=None, conversation=None):
     wav = convert(audio)
     source, segments = recognise(wav, source, target, reply)
     if not segments:
@@ -302,9 +381,10 @@ def process(audio, source, target, reply=None, style=None):
                 return personal_reply(words, "en", reply)
     try:
         if os.getenv("YAKKIE_DIARIZE_FORMAT") == "wav":
-            turns = post("DIARIZE", wav, "audio/wav", timeout=2)["segments"]
+            diarized = post("DIARIZE", wav, "audio/wav", timeout=2)
         else:
-            turns = upload("DIARIZE", wav)["segments"]
+            diarized = upload("DIARIZE", wav)
+        turns = diarized["segments"]
         if not isinstance(turns, list) or not all(
             isinstance(t, dict) and type(t.get("speaker")) is int
             and 0 <= t["start"] < t["end"] <= 61 for t in turns
@@ -315,6 +395,8 @@ def process(audio, source, target, reply=None, style=None):
     lines = [{"text": text, "start": start, "id": who,
              "translation": translate(text, source, target)}
             for s in segments for start, who, text in speaker_parts(s, turns) if text]
+    if turns and conversation and isinstance(diarized.get("speakers"), list):
+        attribute(lines, diarized["speakers"], conversation)
     if style in STYLES:
         for line in lines:
             line["language"] = source
@@ -425,7 +507,9 @@ class Handler(BaseHTTPRequestHandler):
             reply = self.headers.get("X-Yakkie-Reply")
             style = self.headers.get("X-Yakkie-Style")
             if style in STYLES:
-                lines = process(*args, reply if reply in LANG else None, style)
+                key = voice_key(auth, self.headers.get("X-Yakkie-Conversation", ""))
+                options = {"conversation": key} if key else {}
+                lines = process(*args, reply if reply in LANG else None, style, **options)
             else:
                 lines = process(*args, reply) if reply in LANG else process(*args)
             return self.reply(200, {"lines": lines})

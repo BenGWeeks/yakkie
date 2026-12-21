@@ -6,8 +6,10 @@ export type Line = {
   text: string;
   start: number;
   id: number;
-  clip?: number;
+  clip?: number | string;
+  voiceScope?: string;
   solo?: boolean;
+  tip?: { id: number; lang: number; key: string };
   translation?: string;
   reply?: string;
   language?: string;

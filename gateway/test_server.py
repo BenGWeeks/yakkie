@@ -177,3 +177,56 @@ class SpeechFallback(unittest.TestCase):
         server.transcribe(b"wav", language="hu")
         upload.assert_called_once_with("STT", b"wav", language="hu")
         socket.return_value.close.assert_called_once()
+
+
+class VoiceMatching(unittest.TestCase):
+    def test_returning_and_uncertain_voices(self):
+        anchors = []
+
+        def match(*vectors):
+            lines = [{"id": i} for i in range(len(vectors))] + [{"id": -1}]
+            profiles = [{"speaker": i, "embedding": vector, "cleanSeconds": 2}
+                        for i, vector in enumerate(vectors)]
+            server.match_voices(lines, profiles, anchors)
+            return [line["id"] for line in lines]
+
+        self.assertEqual(match([1, 0], [0, 1]), [0, 1, -1])
+        self.assertEqual(match([0.1, 0.9], [1, 0]), [1, 0, -1])
+        self.assertEqual(match([1, 1], None), [-1, -1, -1])
+        self.assertEqual(match([1, 0], [1, 0]), [-1, -1, -1])
+        self.assertEqual(len(anchors), 2)
+        self.assertIsNone(server.clean_vector({"embedding": [1], "cleanSeconds": 1}))
+
+    def test_isolation(self):
+        session = "abcd1234-1234-1234-1234-123456789abc"
+        with patch.dict(server.os.environ, {"YAKKIE_MATCH_VOICES": "0"}):
+            self.assertIsNone(server.voice_key(b"a", session))
+        with patch.dict(server.os.environ, {"YAKKIE_MATCH_VOICES": "1"}):
+            self.assertIsNone(server.voice_key(b"a", ""))
+            self.assertNotEqual(server.voice_key(b"a", session), server.voice_key(b"b", session))
+            self.assertNotEqual(server.voice_key(b"a", session), server.voice_key(b"a", session.replace("a", "b")))
+
+    @patch("server.convert", return_value=b"wav")
+    @patch("server.recognise", return_value=("hu", [{"start": 0, "end": 2, "text": "Szia"}]))
+    @patch("server.translate", return_value="Hello")
+    @patch("server.suggest")
+    @patch("server.upload")
+    def test_live_scope(self, upload, *_):
+        with patch.dict(server.os.environ, {"YAKKIE_DIARIZE_FORMAT": "multipart"}), \
+                patch.object(server, "_voice_sessions", {}), patch("server.threading.Timer"):
+            def clip(local, vector):
+                upload.return_value = {
+                    "segments": [{"speaker": local, "start": 0, "end": 2}],
+                    "speakers": [{"speaker": local, "embedding": vector, "cleanSeconds": 2}],
+                }
+                return server.process(b"clip", "hu", "en", style="mixed", conversation=b"test")[0]
+
+            first = clip(3, [1, 0])
+            other = clip(3, [0, 1])
+            again = clip(7, [1, 0])
+            self.assertEqual([first["id"], other["id"], again["id"]], [0, 1, 0])
+            self.assertEqual(first["voiceScope"], again["voiceScope"])
+            self.assertNotIn("embedding", first)
+            self.assertEqual(clip(0, None)["id"], -1)
+            server._voice_sessions.clear()
+            self.assertNotEqual(first["voiceScope"], clip(3, [1, 0])["voiceScope"])

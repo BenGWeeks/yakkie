@@ -414,7 +414,7 @@ function VoiceWave({
     </View>
   );
 }
-const cardMargin = 6;
+const cardMargin = 3;
 
 export function LiveScreen({
   live,
@@ -513,6 +513,7 @@ export function LiveScreen({
   }, []);
   const { height, width } = useWindowDimensions();
   const short = height < 490;
+  const singleRow = short || width >= 360;
   const active = ready && !live.muted && !dictating;
   const compactStatus = dictating
     ? ["Paused", "Szünet", "En pausa", "En pause"][ui]
@@ -543,7 +544,7 @@ export function LiveScreen({
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, paddingHorizontal: 14 }}>
-        {!short && (
+        {!singleRow && (
           <View
             style={{
               flexDirection: "row",
@@ -565,15 +566,14 @@ export function LiveScreen({
           style={{
             flexDirection: "row",
             alignItems: "center",
-            gap: 8,
-            minHeight: 48,
-            paddingVertical: 2,
+            gap: 5,
+            minHeight: 46,
             borderBottomWidth: 1,
             borderColor: c.line,
             marginBottom: 4,
           }}
         >
-          {short && !dictating && (
+          {singleRow && !dictating && (
             <MenuButton ui={ui} colors={c} open={openMenu} />
           )}
           {active ? (
@@ -630,7 +630,7 @@ export function LiveScreen({
               color={c.green}
             />
           )}
-          {short && !dictating && width > 520 && languagesButton}
+          {singleRow && !dictating && width > 520 && languagesButton}
           {!dictating && (
             <Pressable
               accessibilityRole="button"
@@ -786,14 +786,15 @@ export function LiveScreen({
             <View
               style={{
                 backgroundColor: c.surface,
-                padding: 14,
-                borderRadius: 16,
+                paddingHorizontal: 11,
+                paddingVertical: 6,
+                borderRadius: 14,
                 marginVertical: cardMargin,
                 borderLeftWidth: 3,
                 borderLeftColor: speakerColor(c, item.solo ? -1 : item.id),
                 borderTopLeftRadius: 5,
                 borderBottomLeftRadius: 5,
-                gap: 6,
+                gap: 2,
               }}
             >
               <View
@@ -885,7 +886,6 @@ export function LiveScreen({
               <Keyword
                 learn={learn}
                 line={item}
-                from={from}
                 ui={ui}
                 colors={c}
                 play={live.play}

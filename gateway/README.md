@@ -21,13 +21,15 @@ Keep this single-user prototype private behind a VPN and firewall. Prefer a trus
 
 After obtaining consent, send one multipart request with a bearer token and Content-Length. Include a file field named `file`, a source `from` and a target `to`. Use en, hu, es or fr. Only the source accepts auto. Maximum 60 seconds and 12 MiB per request. Concurrent requests receive a busy response. The gateway uses an anonymous temporary file while decoding. Review retention settings on all upstream services.
 
-The response contains `lines` with `text`, `start` in seconds, `id` and `translation`. Speaker numbers only apply within a clip. Overlap, missing speaker information and diarization outages produce an ID of -1. Auto-detection uses the dominant language of the whole clip.
+The response contains `lines` with `text`, `start` in seconds, `id` and `translation`. By default speaker numbers apply within a clip. Overlap, missing speaker information and diarization outages produce an ID of -1. Auto-detection uses the dominant language of the whole clip.
 
 ### Testing speaker attribution
 
 Send a synthetic clip through the actual diarization route. A positive health response only confirms that the service started. If an older pyannote adapter reports that DiarizeOutput has no itertracks method, update the adapter to read the speaker annotation from the result before iterating. During a version transition, support either result shape with `getattr(result, "speaker_diarization", result)`. Test the adapter against two speakers and a silent interval. The gateway does not modify external services.
 
-Use speaker numbers within one clip only. Whole-file speaker matching can incorrectly assign every turn to the same person. Treat voice profiles and cross-session identification as separate features that require consent. For mixed-language conversations use shorter turns with explicit source selection until segment-level language detection is available.
+For experimental matching within a single live session, set `YAKKIE_MATCH_VOICES=1` only with participants’ consent. The Android client sends a fresh random `X-Yakkie-Conversation` value each time listening starts. When the diarizer supplies clean voice embeddings, the gateway compares them in memory under that session and credential. It discards the session after five minutes of inactivity or earlier on cache eviction. Neither audio nor embeddings are written to disk by the matcher. Only compare IDs across clips with the same `voiceScope`. Ambiguous matches stay unassigned. The thresholds are experimental and speaker labels must never be used for authentication.
+
+Without a scope, use speaker numbers within one clip only. Whole-file speaker matching can incorrectly assign every turn to the same person. Treat voice profiles and cross-session identification as separate features that require consent. For mixed-language conversations use shorter turns with explicit source selection until segment-level language detection is available.
 
 ## Local administration
 
