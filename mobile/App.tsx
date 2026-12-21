@@ -1,3 +1,4 @@
+import { logSetting } from "./clip";
 import { RecognitionSettings } from "./RecognitionSettings";
 import { localSession, readMode, localConsent } from "./deviceSpeech";
 import { clipSpeakers, speakerKey, freeSpeaker } from "./segments";
@@ -837,6 +838,25 @@ export default function App() {
     A("");
   }
   const { dark, toggle, colors: c } = useAppearance();
+  const previousSettings = useRef<Record<string, string> | null>(null);
+  useEffect(() => {
+    const next = {
+      recognition,
+      interface: codes[ui],
+      from: codes[from] ?? "auto",
+      to: codes[to],
+      background: background ? "on" : "off",
+      learning: learning ? "on" : "off",
+      theme: dark ? "dark" : "light",
+      connection: storageStatus === "empty" ? "cleared" : storageStatus,
+    };
+    const previous = previousSettings.current;
+    if (previous)
+      for (const [key, value] of Object.entries(next)) {
+        if (previous[key] !== value) logSetting(key, value);
+      }
+    previousSettings.current = next;
+  }, [recognition, ui, from, to, background, learning, dark, storageStatus]);
   const s = styles(c, landscape);
   const [expandedLanguages, setExpandedLanguages] = useState(false);
   const [picker, pick] = useState<"from" | "to" | null>(null);
@@ -2021,7 +2041,7 @@ export default function App() {
               <View style={s.inline}>
                 <Image source={yak} style={{ width: 40, height: 40 }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.title}>Yakkie 0.2.37</Text>
+                  <Text style={s.title}>Yakkie 0.2.38</Text>
                   <Text style={s.sub}>
                     {
                       [

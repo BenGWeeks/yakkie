@@ -43,6 +43,7 @@ export function speechStats() {
         rows = {
           ...rows,
           [engine]: {
+            updated: Date.now(),
             peak: Math.max(previous?.peak ?? 0, waiting),
             count: (previous?.count ?? 0) + count,
             duration: (previous?.duration ?? 0) + duration,
@@ -78,7 +79,13 @@ export function summary(engine, row, ui) {
   ][ui];
   const seconds = (ms) => (ms / 1000).toFixed(1) + " s";
   return [
-    engine + " · " + row.count + " " + labels[0],
+    engine +
+      " · " +
+      row.count +
+      " " +
+      labels[0] +
+      " · " +
+      new Date(row.updated).toISOString(),
     labels[1] +
       " " +
       (row.count ? seconds(row.delay / row.count) : "—") +

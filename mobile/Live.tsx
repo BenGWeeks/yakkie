@@ -279,6 +279,7 @@ export function useLive(params: Params) {
         }
       },
       () => {
+        logLive("FALLBACK");
         device = true;
         setLocal(true);
       },
@@ -367,6 +368,7 @@ export function useLive(params: Params) {
     function finish(reason = failure) {
       if (closed) return;
       closed = true;
+      if (started) logLive("STOP");
       offline.close();
       clearTimeout(drain);
       app.remove();
@@ -450,7 +452,10 @@ export function useLive(params: Params) {
           languageNames[ui][to],
         l[2],
       );
-      if (!closed && !ending) show("listening");
+      if (!closed && !ending) {
+        logLive("START");
+        show("listening");
+      }
     } catch {
       stop(false, false, mic[ui][6]);
     }

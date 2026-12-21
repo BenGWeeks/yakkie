@@ -1,3 +1,4 @@
+import { logSetting } from "./clip";
 import { useState, useEffect } from "react";
 import { Text, View, Pressable, ActivityIndicator } from "react-native";
 import {
@@ -56,6 +57,8 @@ export function RecognitionSettings({
         setAvailable((list) => [...list, key]);
       }
       saveModel(key);
+      if (!available.includes(key) || key !== selectedModel)
+        logSetting("model", key);
       selectModel(key);
     } catch {
       fail(true);
