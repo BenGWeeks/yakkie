@@ -1,3 +1,6 @@
+import { hear, stopHear } from "./Headphones";
+import { TextInput } from "react-native";
+import { UserRoundPen, Check, X as CancelName } from "lucide-react-native";
 import type { AudioRecorder } from "expo-audio";
 import { MenuButton } from "./Navigation";
 import { speakerColor } from "./appearance";
@@ -227,6 +230,7 @@ export function useLive(params: Params) {
       audio.remove();
       current.current = null;
       speaking.current++;
+      stopHear();
       void Speech.stop();
       show("off");
       mute(false);
@@ -292,7 +296,12 @@ export function useLive(params: Params) {
       stop(false, false, mic[ui][6]);
     }
   }
-  async function play(text: string, lang: number, slow = false) {
+  async function play(
+    text: string,
+    lang: number,
+    slow = false,
+    headset = false,
+  ) {
     const handle = current.current;
     if (!handle || state !== "listening") return;
     const id = ++speaking.current;
@@ -310,6 +319,12 @@ export function useLive(params: Params) {
       mute(true);
       await Speech.stop();
       if (id !== speaking.current || current.current !== handle) return;
+      stopHear();
+      if (headset) {
+        await hear(text, lang);
+        resume();
+        return;
+      }
       Speech.speak(text, {
         language: ["en-GB", "hu-HU", "es-ES", "fr-FR"][lang],
         rate: slow ? 0.63 : 0.86,
@@ -319,9 +334,12 @@ export function useLive(params: Params) {
       });
     } catch {
       resume();
+      if (headset) throw Error("Headphones");
     }
   }
   return {
+    hearReply: (text: string, language: number) =>
+      play(text, language, true, true),
     state,
     warning,
     warn,
@@ -414,6 +432,8 @@ export function LiveScreen({
   recorder,
   learn,
   label,
+  rename,
+  savedName,
   lines,
   colors: c,
   ui,
@@ -431,12 +451,16 @@ export function LiveScreen({
   recorder: AudioRecorder;
   learn: (word: string, lang: number) => void;
   label: (id: number) => string;
+  rename: (id: number, value: string) => void;
+  savedName: (id: number) => string;
   lines: Line[];
   colors: Palette;
   ui: number;
   from: number;
   to: number;
 }) {
+  const [edit, setEdit] = useState<number | null>(null);
+  const [name, setName] = useState("");
   const l = liveCopy[ui],
     list = useRef<FlatList<Line>>(null),
     [held, hold] = useState<Line[] | null>(null);
@@ -638,6 +662,50 @@ export function LiveScreen({
             · {live.missed}
           </Text>
         )}
+        {edit !== null && (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+              paddingHorizontal: 12,
+            }}
+          >
+            <TextInput
+              autoFocus
+              maxLength={40}
+              style={{
+                flex: 1,
+                backgroundColor: c.raised,
+                color: c.ink,
+                padding: 12,
+                borderRadius: 12,
+              }}
+              value={name}
+              onChangeText={setName}
+              accessibilityLabel={copy[ui][3]}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={copy[ui][4]}
+              style={{ padding: 12 }}
+              onPress={() => {
+                rename(edit, name);
+                setEdit(null);
+              }}
+            >
+              <Check size={20} color={c.green} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={copy[ui][19]}
+              style={{ padding: 12 }}
+              onPress={() => setEdit(null)}
+            >
+              <CancelName size={20} color={c.muted} />
+            </Pressable>
+          </View>
+        )}
         <FlatList
           ref={list}
           style={{ flex: 1 }}
@@ -741,6 +809,19 @@ export function LiveScreen({
                 >
                   {label(item.id)}
                 </Text>
+                {item.id >= 0 && !dictating && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={copy[ui][3] + " · " + label(item.id)}
+                    style={{ padding: 10 }}
+                    onPress={() => {
+                      setEdit(item.id);
+                      setName(savedName(item.id));
+                    }}
+                  >
+                    <UserRoundPen size={17} color={c.muted} />
+                  </Pressable>
+                )}
                 <Text style={{ fontSize: 12, color: c.muted }}>
                   {Math.floor(item.start / 60)}:
                   {String(Math.floor(item.start) % 60).padStart(2, "0")}

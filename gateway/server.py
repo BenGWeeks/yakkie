@@ -1,4 +1,4 @@
-"""One conversation clip per request. Keep this service on a private network."""
+"""One conversation clip or typed reply per request. Keep this service on a private network."""
 import hmac
 import http.client
 import socket
@@ -22,6 +22,9 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 LANG = {"en": "English", "es": "Spanish", "fr": "French", "hu": "Hungarian"}
 MAX_SIZE = 12 * 1024**2
 BUSY = threading.BoundedSemaphore(1)
+# A typed reply can arrive while a live clip is still transcribing.
+TEXT_BUSY = threading.BoundedSemaphore(1)
+MAX_TEXT_SIZE = 8192
 
 
 class Invalid(Exception):
@@ -245,6 +248,30 @@ def recognise(wav, source, target, reply):
     return source, [s for s in segments if source in LANG and plausible(s)]
 
 
+def personal_reply(words, source, target):
+    return [{"text": words, "id": -1, "start": 0, "reply": target,
+             "translation": translate(words, source, target)}]
+
+
+def typed_reply(raw):
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError):
+        raise Invalid() from None
+    if not isinstance(data, dict) or set(data) != {"text", "from", "to"}:
+        raise Invalid()
+    if not all(isinstance(value, str) for value in data.values()):
+        raise Invalid()
+    words = data["text"].strip()
+    source, target = data["from"], data["to"]
+    if (source not in LANG or target not in LANG or source == target
+            or not 1 <= len(words) <= 500 or "\x00" in words):
+        raise Invalid()
+    # JSON escapes can represent unpaired surrogates even in valid UTF-8.
+    words.encode("utf-8")
+    return personal_reply(words, source, target)
+
+
 def process(audio, source, target, reply=None, style=None):
     wav = convert(audio)
     source, segments = recognise(wav, source, target, reply)
@@ -256,8 +283,7 @@ def process(audio, source, target, reply=None, style=None):
         if cue:
             words = phrase[cue.end():].strip(' “”.?"')
             if words:
-                return [{"text": words, "id": -1, "start": 0, "reply": reply,
-                         "translation": translate(words, "en", reply)}]
+                return personal_reply(words, "en", reply)
     try:
         if os.getenv("YAKKIE_DIARIZE_FORMAT") == "wav":
             turns = post("DIARIZE", wav, "audio/wav", timeout=2)["segments"]
@@ -354,24 +380,31 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/pair" and registry and not only_signer:
             token = registry.redeem(bearer)
             return self.reply(200, {"token": token}) if token else self.reply(401, {})
-        if self.path != "/clip":
+        if self.path not in ("/clip", "/text"):
             return self.reply(404, {})
         auth = self.headers.get("Authorization", "").encode("latin1")
         signed_in = registry and self.server.login_url and registry.owner(bearer)
         if not signed_in and (only_signer or not (hmac.compare_digest(auth, self.server.auth)
                                                 or (registry and registry.accepts(bearer)))):
             return self.reply(401, {})
-        size = self.headers.get("Content-Length", "")
-        if self.headers.get("Transfer-Encoding") or not size.isdigit() or len(size) > 9:
+        typed = self.path == "/text"
+        if typed and self.headers.get_content_type() != "application/json":
+            return self.reply(415, {})
+        sizes = self.headers.get_all("Content-Length", [])
+        size = sizes[0] if len(sizes) == 1 else ""
+        if self.headers.get("Transfer-Encoding") or not re.fullmatch("[0-9]{1,9}", size):
             return self.reply(411, {})
-        if not 0 < int(size) <= MAX_SIZE:
+        if not 0 < int(size) <= (MAX_TEXT_SIZE if typed else MAX_SIZE):
             return self.reply(413, {})
-        if not BUSY.acquire(False):
+        busy = TEXT_BUSY if typed else BUSY
+        if not busy.acquire(False):
             return self.reply(429, {})
         try:
             raw = self.rfile.read(int(size))
             if len(raw) != int(size):
                 raise Invalid()
+            if typed:
+                return self.reply(200, {"lines": typed_reply(raw)})
             args = parse(self.headers.get("Content-Type", ""), raw)
             reply = self.headers.get("X-Yakkie-Reply")
             style = self.headers.get("X-Yakkie-Style")
@@ -381,11 +414,11 @@ class Handler(BaseHTTPRequestHandler):
                 lines = process(*args, reply) if reply in LANG else process(*args)
             return self.reply(200, {"lines": lines})
         except (Invalid, UnicodeError):
-            return self.reply(400, {"error": "Invalid clip or language"})
+            return self.reply(400, {"error": "Invalid text or language" if typed else "Invalid clip or language"})
         except Exception:
             return self.reply(502, {"error": "Processing failed"})
         finally:
-            BUSY.release()
+            busy.release()
 
 
 def main():

@@ -337,3 +337,16 @@ test("one-time pairing links are distinct from settings and require a strict HTT
   ])
     assert.equal(pairLink(bad), null);
 });
+
+test("learns from personal replies in each interface language", () => {
+  for (const text of ["Thank you", "Köszönöm", "Muchas gracias", "Merci"])
+    assert.equal(preferred(learn([], text)), "warm");
+  for (const text of [
+    "Just kidding",
+    "Vicces",
+    "Es una broma",
+    "Une blague",
+    "Très drôle",
+  ])
+    assert.equal(preferred(learn([], text)), "playful");
+});

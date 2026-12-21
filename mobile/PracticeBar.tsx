@@ -1,3 +1,4 @@
+import { hear, stopHear } from "./Headphones";
 import { remember } from "./learning";
 import type { Ask } from "./Dialog";
 import { microphonePermission } from "./microphone";
@@ -113,6 +114,7 @@ type Props = {
   dismissReplies: (all: boolean) => void;
   ui: number;
   colors: Palette;
+  hearReply?: (text: string, language: number) => Promise<void>;
   play: (text: string, language: number, slow?: boolean) => void;
   recorder: AudioRecorder;
   base: string;
@@ -133,6 +135,7 @@ export function PracticeBar({
   dismissReplies,
   ui,
   colors: c,
+  hearReply,
   play,
   recorder,
   base,
@@ -144,6 +147,7 @@ export function PracticeBar({
   const [phase, set] = useState<"idle" | "starting" | "listening" | "checking">(
     "idle",
   );
+  useEffect(() => () => stopHear(), []);
   const [message, note] = useState("");
   const { width, height } = useWindowDimensions();
   const wide = width > height && width >= 515;
@@ -317,6 +321,7 @@ export function PracticeBar({
     );
   };
   function dismiss() {
+    stopHear();
     void Speech.stop();
     dismissReplies(false);
   }
@@ -327,6 +332,7 @@ export function PracticeBar({
   );
   const page = Math.floor(selected / 2) * 2;
   function choose(option: Reply, learn: boolean) {
+    stopHear();
     void Speech.stop();
     if (learn) remember(option.meaning);
     change([{ ...reply, ...option, pinned: true }, ...queue.slice(1)]);
@@ -388,6 +394,7 @@ export function PracticeBar({
             remember(reply.meaning);
             change([{ ...reply, pinned: true }, ...queue.slice(1)]);
           }
+          stopHear();
           play(reply.text, reply.language);
         })}
       {idle &&
@@ -402,7 +409,19 @@ export function PracticeBar({
           () => {
             if (reply.options)
               change([{ ...reply, pinned: true }, ...queue.slice(1)]);
-            play(reply.text, reply.language, true);
+            note("");
+            void Speech.stop()
+              .then(() => (hearReply ?? hear)(reply.text, reply.language))
+              .catch(() =>
+                note(
+                  [
+                    "Connect headphones and install an offline voice.",
+                    "Csatlakoztass fejhallgatót és telepíts offline hangot.",
+                    "Conecta auriculares e instala una voz sin conexión.",
+                    "Branchez un casque et installez une voix hors ligne.",
+                  ][ui],
+                ),
+              );
           },
         )}
     </>

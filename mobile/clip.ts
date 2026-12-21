@@ -215,3 +215,64 @@ export async function sendClip(...args: Parameters<typeof upload>) {
     throw e;
   }
 }
+
+export async function translateText(
+  base: string,
+  token: string,
+  certificate: string,
+  text: string,
+  from: string,
+  to: string,
+  signal: AbortSignal,
+) {
+  const endpoint = gatewayUrl(base).replace(/\/clip$/, "/text");
+  const json = JSON.stringify({ text, from, to });
+  const gateway = NativeModules.YakkieGateway;
+  if (signal.aborted || !token.trim()) throw Error("Setup");
+  let data;
+  if (certificate || (Platform.OS === "android" && gateway)) {
+    if (!gateway) throw Error("Private certificate needs Android");
+    const id = String(++requestNumber);
+    const cancel = () => gateway.cancel(id);
+    signal.addEventListener("abort", cancel);
+    try {
+      data = JSON.parse(
+        await gateway.upload(
+          id,
+          endpoint,
+          token.trim(),
+          certificate,
+          json,
+          from,
+          to,
+          "",
+          "",
+        ),
+      );
+    } finally {
+      signal.removeEventListener("abort", cancel);
+    }
+  } else {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token.trim(),
+        "Content-Type": "application/json",
+      },
+      body: json,
+      signal,
+      credentials: "omit",
+      redirect: "error",
+    });
+    if (!response.ok) throw Error("Gateway");
+    data = await response.json();
+  }
+  const lines = checkedLines(data.lines);
+  if (
+    lines.length !== 1 ||
+    lines[0].reply !== to ||
+    !lines[0].translation?.trim()
+  )
+    throw Error("Invalid translation");
+  return lines[0].translation.trim();
+}
