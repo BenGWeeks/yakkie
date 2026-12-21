@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { liveQueue, listeningHealth } from "../mobile/liveQueue.js";
+import { liveQueue, listeningHealth, livePcm } from "../mobile/liveQueue.js";
 
 function session() {
   const sent = [],
@@ -413,4 +413,81 @@ test("processing, queued speech and a delayed response are distinct", () => {
   assert.equal(listeningHealth(20000, 19900, 19000, 18000, 2), "QUEUED");
   assert.equal(listeningHealth(20000, 19900, 19000, 12000, 3), "SLOW_CLIP");
   assert.equal(listeningHealth(20000, 19900, 19000, null, 0), "LISTENING");
+});
+
+test("offline catches up in ordered groups without waiting for a full batch", async () => {
+  const batches = [],
+    deleted = [],
+    missed = [],
+    counts = [];
+  const queue = liveQueue(
+    async (_, signal, batch) => {
+      assert.equal(signal.aborted, false);
+      batches.push(batch.map((x) => x.offset));
+      return [];
+    },
+    () => {},
+    (item) => deleted.push(item.offset),
+    assert.fail,
+    (n) => counts.push(n),
+    (why) => missed.push(why),
+    () => true,
+  );
+  const offsets = [0, 6, 12, 18, 24, 40, 46, 52, 58, 64];
+  for (const offset of offsets) queue.add({ offset });
+  assert.deepEqual(batches, [[0]]);
+  await queue.end();
+  assert.deepEqual(batches, [[0], [6, 12, 18], [24], [40, 46, 52], [58, 64]]);
+  assert.deepEqual(deleted, offsets);
+  assert.deepEqual(missed, []);
+  assert.equal(Math.max(...counts), 10);
+  assert.equal(counts.at(-1), 0);
+});
+
+test("offline overflow reports loss and cancellation cleans up every grouped file", async () => {
+  const deleted = [],
+    missed = [];
+  const queue = liveQueue(
+    async (part, signal, batch) => {
+      if (part.offset === 0) return [];
+      assert.equal(batch.length, 3);
+      await new Promise((resolve) => signal.addEventListener("abort", resolve));
+      return ["cancelled"];
+    },
+    assert.fail,
+    (item) => deleted.push(item.offset),
+    assert.fail,
+    () => {},
+    (why) => missed.push(why),
+    () => true,
+  );
+  for (let offset = 0; offset < 11; offset++) queue.add({ offset });
+  await Promise.resolve();
+  assert.deepEqual(missed, ["backlog"]);
+  assert.deepEqual(deleted, [1, 0]);
+  queue.cancel();
+  await queue.end();
+  assert.deepEqual(
+    deleted.sort((a, b) => a - b),
+    Array.from({ length: 11 }, (_, i) => i),
+  );
+});
+
+test("grouped live WAVs pass signed PCM16 samples to Whisper without headers", () => {
+  const clip = Uint8Array.from(
+    Buffer.from(
+      "524946462800000057415645666d74201000000001000100803e0000007d00000200100064617461040000000080ff7f",
+      "hex",
+    ),
+  );
+  const next = new Uint8Array(50).subarray(2);
+  next.set(clip);
+  next.set([1, 0, 255, 255], 44);
+  assert.deepEqual(
+    [...new Uint8Array(livePcm([clip, next]))],
+    [0, 128, 255, 127, 1, 0, 255, 255],
+  );
+  assert.throws(() => livePcm([clip.subarray(0, 46)]));
+  next[22] = 2;
+  assert.throws(() => livePcm([clip, next]));
 });
