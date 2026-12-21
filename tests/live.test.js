@@ -350,3 +350,16 @@ test("learns from personal replies in each interface language", () => {
   ])
     assert.equal(preferred(learn([], text)), "playful");
 });
+
+test("the latest arrow ignores blank space below the last visible card", () => {
+  for (const space of [6, 40]) {
+    const height = 900 + space;
+    assert.equal(hasMoreBelow(height, 400, 490, space), true);
+    assert.equal(hasMoreBelow(height, 400, 500, space), false);
+    assert.equal(hasMoreBelow(height, 400, 499.5, space), false);
+    assert.equal(hasMoreBelow(height, 400, 500 + space, space), false);
+    assert.equal(hasMoreBelow(height, 300, 500, space), true);
+    assert.equal(hasMoreBelow(height, 450, 500, space), false);
+    assert.equal(hasMoreBelow(400 + space, 400, 0, space), false);
+  }
+});

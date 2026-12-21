@@ -131,7 +131,15 @@ export default function App() {
   const landscape = width > height;
   const split = landscape && width >= 600;
   const agreed = useRef(false);
-  const [background, setBackground] = useState(false);
+  const [background, setBackground] = useState(() => {
+    if (!supportsLive || Platform.OS !== "android") return false;
+    try {
+      const file = new File(Paths.document, "background-listening.txt");
+      return file.exists && file.textSync() === "enabled";
+    } catch {
+      return false;
+    }
+  });
   const backgroundTitle = [
     "Keep listening in other apps",
     "Hallgatás más alkalmazásokban",
@@ -199,7 +207,8 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [queue, changeQueue] = useState<Reply[]>([]);
 
-  const gap = useScrollGap();
+  const transcriptPadding = landscape ? 6 : 40;
+  const gap = useScrollGap(transcriptPadding);
   const outer = useRef<React.ComponentRef<typeof ScrollView>>(null);
   function configure() {
     selectTab("settings");
@@ -1137,7 +1146,7 @@ export default function App() {
                 contentContainerStyle={{
                   paddingHorizontal: landscape ? 12 : 16,
                   paddingTop: landscape ? 0 : 8,
-                  paddingBottom: landscape ? 6 : 40,
+                  paddingBottom: transcriptPadding,
                   gap: landscape ? 6 : 12,
 
                   width: "100%",
@@ -1799,7 +1808,24 @@ export default function App() {
                                 return;
                               }
                             }
-                            if (value) agreed.current = false;
+                            try {
+                              new File(
+                                Paths.document,
+                                "background-listening.txt",
+                              ).write(value ? "enabled" : "disabled");
+                            } catch {
+                              ask(
+                                backgroundTitle[ui],
+                                [
+                                  "Couldn’t save this setting. Try again.",
+                                  "Nem sikerült menteni. Próbáld újra.",
+                                  "No se pudo guardar. Inténtalo de nuevo.",
+                                  "Échec de l’enregistrement. Réessayez.",
+                                ][ui],
+                              );
+                              return;
+                            }
+                            agreed.current = false;
                             setBackground(value);
                           }}
                         />
@@ -1888,7 +1914,7 @@ export default function App() {
               <View style={s.inline}>
                 <Image source={yak} style={{ width: 40, height: 40 }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.title}>Yakkie 0.2.25</Text>
+                  <Text style={s.title}>Yakkie 0.2.27</Text>
                   <Text style={s.sub}>
                     {
                       [

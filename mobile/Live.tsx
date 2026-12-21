@@ -420,6 +420,8 @@ function VoiceWave({
     </View>
   );
 }
+const cardMargin = 6;
+
 export function LiveScreen({
   live,
   dictating,
@@ -464,7 +466,7 @@ export function LiveScreen({
   const l = liveCopy[ui],
     list = useRef<FlatList<Line>>(null),
     [held, hold] = useState<Line[] | null>(null);
-  const gap = useScrollGap();
+  const gap = useScrollGap(cardMargin);
   const follow = held === null;
   const ready = live.state === "listening";
   const status =
@@ -495,6 +497,14 @@ export function LiveScreen({
         });
     });
   }
+  useEffect(() => {
+    // Resizing the dock or finishing a fling can expose the last card
+    // without another drag. Release the frozen snapshot in that case.
+    if (!follow && !gap.below && drag.current === null) {
+      following.current = true;
+      hold(null);
+    }
+  }, [follow, gap.below]);
   useEffect(() => {
     latest();
   }, [lines, follow]);
@@ -728,7 +738,9 @@ export function LiveScreen({
             );
             if (next !== following.current) followNow(next);
           }}
-          onScrollEndDrag={({ nativeEvent: e }) => {
+          onScrollEndDrag={(event) => {
+            gap.events.onScrollEndDrag(event);
+            const e = event.nativeEvent;
             followNow(
               followTranscript(
                 following.current,
@@ -742,7 +754,9 @@ export function LiveScreen({
             drag.current = null;
             latest();
           }}
-          onMomentumScrollEnd={({ nativeEvent: e }) => {
+          onMomentumScrollEnd={(event) => {
+            gap.events.onMomentumScrollEnd(event);
+            const e = event.nativeEvent;
             if (
               e.contentSize.height -
                 e.layoutMeasurement.height -
@@ -752,7 +766,7 @@ export function LiveScreen({
               followNow(true);
             latest();
           }}
-          scrollEventThrottle={32}
+          scrollEventThrottle={gap.events.scrollEventThrottle}
           onContentSizeChange={(_, height) => {
             gap.events.onContentSizeChange(_, height);
             contentHeight.current = height;
@@ -780,7 +794,7 @@ export function LiveScreen({
                 backgroundColor: c.surface,
                 padding: 14,
                 borderRadius: 16,
-                marginVertical: 6,
+                marginVertical: cardMargin,
                 borderLeftWidth: 3,
                 borderLeftColor: speakerColor(c, item.id),
                 borderTopLeftRadius: 5,
@@ -885,7 +899,7 @@ export function LiveScreen({
             </View>
           )}
         />
-        {(!follow || gap.below) && (
+        {gap.below && (
           <Jump
             ui={ui}
             colors={c}

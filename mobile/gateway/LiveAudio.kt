@@ -206,7 +206,7 @@ private class Utterance {
         }
         frame.copyInto(data, samples)
         samples += frame.size
-        return hasSpeech() && (quiet >= 42 || samples == data.size)
+        return hasSpeech() && (quiet >= 30 || samples == data.size)
     }
 
     fun wav(): ByteArray {
