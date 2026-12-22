@@ -24,5 +24,10 @@
     "react-native-svg": "15.16.0",
     "typescript": "~6.0.3",
     "whisper.rn": "0.7.4"
+  },
+  "overrides": {
+    "simple-plist": {
+      "plist": "5.0.1"
+    }
   }
 }
