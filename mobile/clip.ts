@@ -318,3 +318,7 @@ export async function translateText(...args: Parameters<typeof gatewayText>) {
     throw error;
   }
 }
+
+export function logVoice(code: string, ms: number, pinned: boolean) {
+  append(entry(false, code, ms, pinned).replace(/^CLIP/, "VOICE"));
+}

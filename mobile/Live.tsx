@@ -175,6 +175,7 @@ export function useLive(params: Params) {
   >("off");
   const [missed, setMissed] = useState(0);
   const [warning, warn] = useState("");
+  const [voiceRequested, requestVoice] = useState(false);
   const [modelName, setModelName] = useState("");
   const [local, setLocal] = useState(false);
   const [count, progress] = useState(0);
@@ -377,6 +378,7 @@ export function useLive(params: Params) {
       speaking.current++;
       stopHear();
       void Speech.stop();
+      requestVoice(false);
       show("off");
       mute(false);
       warn(reason || "");
@@ -388,6 +390,7 @@ export function useLive(params: Params) {
       failure ||= reason;
       ending = true;
       replyAfter = reply;
+      requestVoice(reply);
       show("finishing");
       if (flush && started)
         drain = setTimeout(
@@ -508,6 +511,7 @@ export function useLive(params: Params) {
     warn,
     count,
     health,
+    waitingForMic: voiceRequested && state === "finishing",
     onPhone: local,
     modelName,
     missed,

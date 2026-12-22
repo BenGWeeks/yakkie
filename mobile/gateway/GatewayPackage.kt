@@ -115,7 +115,12 @@ class GatewayModule(private val context: ReactApplicationContext) : ReactContext
             if (certificate.isNotEmpty()) {
                 val der = Base64.decode(certificate, Base64.NO_WRAP)
                 val cert = CertificateFactory.getInstance("X.509").generateCertificate(der.inputStream()) as X509Certificate
-                cert.checkValidity()
+                try {
+                    cert.checkValidity()
+                } catch (_: java.security.cert.CertificateExpiredException) {
+                    promise.reject("CERT_EXPIRED", "Saved gateway certificate expired")
+                    return
+                }
                 val store = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
                     load(null, null)
                     setCertificateEntry("gateway", cert)

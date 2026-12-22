@@ -53,6 +53,13 @@ export function serviceWarning(code, ui) {
   if (code === "OK") return "";
   if (code === "SETUP") return messages.setup[ui];
   if (code === "HTTP_401" || code === "HTTP_403") return messages.auth[ui];
+  if (code === "CERT_EXPIRED")
+    return [
+      "Saved gateway certificate expired. Pair again in Settings.",
+      "A mentett tanúsítvány lejárt. Párosítsd újra a Beállításokban.",
+      "El certificado guardado ha caducado. Vuelve a vincular en Ajustes.",
+      "Le certificat enregistré a expiré. Refaites l’association dans les réglages.",
+    ][ui];
   if (code === "TLS") return messages.tls[ui];
   if (code === "HTTP_429") return messages.busy[ui];
   if (code === "TIMEOUT" || code === "HTTP_408" || code === "HTTP_504")
