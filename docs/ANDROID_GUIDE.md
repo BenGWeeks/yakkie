@@ -128,3 +128,9 @@ Check that the gateway is still running, your WireGuard tunnel is active and mic
 3. Compare the words and translations against the original. For battery comparisons, use longer runs with the same screen brightness and note the battery change separately.
 
 Mean delay runs from delivery of a complete clip to its processing result, including time in the queue. Peak queue measures seconds of waiting audio. Missed clips counts queue overflow and skipped transient uploads. It cannot detect speech the microphone or speech detector missed. Processing / audio below 1× means processing took less time than the submitted audio lasted. An Auto switch may include the failed gateway wait in the first local result. Use explicit modes for comparisons.
+
+## Typed replies and capture timing
+
+Tap the keyboard icon and enter a word or phrase. Yakkie checks for a complete match in its bundled vocabulary and phrasebook first. For example, typing “Scorpion” in English with Hungarian selected returns “skorpió” locally. Other typed replies go to your configured gateway, including when live recognition runs on the phone. The gateway needs the authenticated `/text` route. Diagnostics records the request status and elapsed time without the text.
+
+Conversation times follow captured audio. Restarting Listen with the conversation still open continues from the previous card, excluding the paused interval. A group of clips shares its first timestamp. When the phone falls behind, it can process up to six nearby clips together within 18 seconds of audio. Up to 18 clips or 54 seconds of audio can wait. If **Missed clips** increases, try Tiny or your gateway for the next session.

@@ -5,6 +5,8 @@ let requestNumber = 0;
 export type Line = {
   text: string;
   start: number;
+  captureSession?: string;
+  captureOrigin?: number;
   id: number;
   clip?: number | string;
   rowKey?: string;
@@ -231,7 +233,7 @@ export async function sendClip(...args: Parameters<typeof upload>) {
   }
 }
 
-export async function translateText(
+async function gatewayText(
   base: string,
   token: string,
   certificate: string,
@@ -240,10 +242,11 @@ export async function translateText(
   to: string,
   signal: AbortSignal,
 ) {
+  if (!base.trim() || !token.trim()) throw { code: "SETUP" };
   const endpoint = gatewayUrl(base).replace(/\/clip$/, "/text");
   const json = JSON.stringify({ text, from, to });
   const gateway = NativeModules.YakkieGateway;
-  if (signal.aborted || !token.trim()) throw Error("Setup");
+  if (signal.aborted) throw { code: "CANCELLED" };
   let data;
   if (certificate || (Platform.OS === "android" && gateway)) {
     if (!gateway) throw Error("Private certificate needs Android");
@@ -279,7 +282,7 @@ export async function translateText(
       credentials: "omit",
       redirect: "error",
     });
-    if (!response.ok) throw Error("Gateway");
+    if (!response.ok) throw { code: "HTTP_" + response.status };
     data = await response.json();
   }
   const lines = checkedLines(data.lines);
@@ -294,4 +297,24 @@ export async function translateText(
 
 export function logDevice(result: "OK" | "NO_AUDIO" | "ERROR", ms: number) {
   append("DEVICE · " + result + " · " + Math.max(0, ms) + "ms");
+}
+
+export async function translateText(...args: Parameters<typeof gatewayText>) {
+  const start = Date.now();
+  const log = (code: unknown) =>
+    append(
+      entry(false, code, Date.now() - start, !!args[2]).replace(
+        /^CLIP/,
+        "TEXT",
+      ),
+    );
+  try {
+    const text = await gatewayText(...args);
+    log("OK");
+    return text;
+  } catch (error) {
+    const code = args[6].aborted ? "CANCELLED" : failure(error);
+    log(code);
+    throw error;
+  }
 }

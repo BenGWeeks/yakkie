@@ -62,3 +62,15 @@ export function spokenText(text) {
     .replace(/\[(?:BLANK_AUDIO|MUSIC|SILENCE|APPLAUSE)\]/gi, "")
     .trim();
 }
+
+export function localReply(text, source, target) {
+  if (
+    ![0, 1, 2, 3].includes(source) ||
+    ![0, 1, 2, 3].includes(target) ||
+    source === target
+  )
+    return;
+  const key = phraseKey(text.trim());
+  if (!key) return;
+  return phrases.find((row) => phraseKey(row[source]) === key)?.[target];
+}

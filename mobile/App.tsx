@@ -1,3 +1,4 @@
+import { captureTime } from "./liveQueue";
 import { logSetting } from "./clip";
 import { RecognitionSettings } from "./RecognitionSettings";
 import { localSession, readMode, localConsent } from "./deviceSpeech";
@@ -562,7 +563,7 @@ export default function App() {
     from,
     to,
     destination,
-    publish: (turn, offset) => {
+    publish: (turn, offset, session) => {
       if (turn[0]?.reply === codes[destination]) {
         const text = turn[0].translation;
         if (text) {
@@ -594,11 +595,12 @@ export default function App() {
       const scoped = clipSpeakers(turn, sequence);
       L((previous) => {
         const last = previous.at(-1);
-        const start = last ? Math.max(last.start, offset) : offset;
+        const timing = captureTime(last, session, offset);
         const fresh = scoped.map((line: Line, index: number) => ({
           ...line,
           rowKey: sequence + "-" + index,
-          start: start + line.start,
+          ...timing,
+          start: timing.start + line.start,
         }));
         return [
           ...previous,
@@ -2041,7 +2043,7 @@ export default function App() {
               <View style={s.inline}>
                 <Image source={yak} style={{ width: 40, height: 40 }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.title}>Yakkie 0.2.38</Text>
+                  <Text style={s.title}>Yakkie 0.2.39</Text>
                   <Text style={s.sub}>
                     {
                       [

@@ -144,7 +144,7 @@ type Params = {
   base: string;
   token: string;
   certificate: string;
-  publish: (lines: Line[], offset: number) => void;
+  publish: (lines: Line[], offset: number, session: string) => void;
   done: (reply: boolean) => void;
 };
 const healthText = {
@@ -310,7 +310,7 @@ export function useLive(params: Params) {
       },
       (lines: Line[], offset: number) => {
         const valid = cleanTurn(lines);
-        if (valid.length) publish(valid, offset);
+        if (valid.length) publish(valid, offset, session);
         else logLive("NO_TRANSCRIPT");
       },
       dispose,

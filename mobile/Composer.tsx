@@ -1,3 +1,5 @@
+import { localReply } from "./recognition";
+import { serviceWarning } from "./serviceStatus";
 import { useState, useEffect, useRef } from "react";
 import {
   View,
@@ -37,7 +39,7 @@ export function Composer({
 }) {
   const [draft, edit] = useState("");
   const [busy, setBusy] = useState(false);
-  const [failed, fail] = useState(false);
+  const [failed, fail] = useState("");
   const pending = useRef<AbortController | null>(null);
   useEffect(
     () => () => pending.current?.abort(),
@@ -45,10 +47,15 @@ export function Composer({
   );
   async function submit() {
     if (pending.current || !draft.trim()) return;
+    const match = localReply(draft, ui, destination);
+    if (match) {
+      done(match, draft.trim());
+      return;
+    }
     const request = new AbortController();
     pending.current = request;
     setBusy(true);
-    fail(false);
+    fail("");
     const timer = setTimeout(() => request.abort(), 30000);
     try {
       const result = await translateText(
@@ -61,9 +68,10 @@ export function Composer({
         request.signal,
       );
       if (!request.signal.aborted) done(result, draft.trim());
-      else fail(true);
-    } catch {
-      fail(true);
+      else fail("TIMEOUT");
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      fail(request.signal.aborted ? "TIMEOUT" : code || "NETWORK");
     } finally {
       clearTimeout(timer);
       pending.current = null;
@@ -98,7 +106,7 @@ export function Composer({
           value={draft}
           onChangeText={(v) => {
             edit(v);
-            fail(false);
+            fail("");
           }}
           style={{
             flex: 1,
@@ -146,14 +154,14 @@ export function Composer({
       </View>
       {failed && (
         <Text accessibilityRole="alert" style={{ color: c.danger }}>
-          {
-            [
-              "Couldn’t translate. Check that your gateway supports typed replies.",
-              "A fordítás sikertelen. Ellenőrizd, hogy az átjáró támogatja-e az írott válaszokat.",
-              "Error al traducir. Comprueba que tu servidor admita texto.",
-              "Échec de la traduction. Vérifiez que la passerelle accepte le texte.",
-            ][ui]
-          }
+          {failed === "HTTP_404" || failed === "HTTP_405"
+            ? [
+                "Couldn’t translate. Check that your gateway supports typed replies.",
+                "A fordítás sikertelen. Ellenőrizd, hogy az átjáró támogatja-e az írott válaszokat.",
+                "Error al traducir. Comprueba que tu servidor admita texto.",
+                "Échec de la traduction. Vérifiez que la passerelle accepte le texte.",
+              ][ui]
+            : serviceWarning(failed, ui)}
         </Text>
       )}
     </View>

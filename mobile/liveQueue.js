@@ -10,6 +10,7 @@ export function liveQueue(
   onDevice = () => false,
 ) {
   const waiting = [];
+  const duration = (part) => part.durationMs ?? 6000;
   let failures = 0,
     activeCount = 0;
   let active = null,
@@ -42,12 +43,16 @@ export function liveQueue(
     // Reuse one pair of Whisper passes for up to 18 seconds already waiting.
     // Never delay the first clip or batch a gateway request.
     if (onDevice()) {
+      let total = duration(item);
       while (
-        batch.length < 3 &&
+        batch.length < 6 &&
         waiting.length &&
+        total + duration(waiting[0]) <= 18000 &&
         waiting[0].offset - batch[batch.length - 1].offset <= 7
-      )
+      ) {
+        total += duration(waiting[0]);
         batch.push(waiting.shift());
+      }
     }
     activeCount = batch.length;
     active = new AbortController();
@@ -89,7 +94,14 @@ export function liveQueue(
         dispose(item);
         return;
       }
-      if (waiting.length >= (onDevice() ? 9 : 3)) {
+      while (
+        waiting.length &&
+        (onDevice()
+          ? waiting.length >= 18 ||
+            waiting.reduce((sum, x) => sum + duration(x), duration(item)) >
+              54000
+          : waiting.length >= 3)
+      ) {
         // Keep the newest speech without interrupting the in-flight request.
         dispose(waiting.shift());
         missed("backlog");
@@ -145,7 +157,7 @@ export function listeningHealth(now, lastFrame, lastClip, sendingSince, count) {
 // LiveAudio.kt emits canonical 16 kHz mono PCM16 WAV. whisper.rn 0.7.4
 // requireAudioBufferArgument calls decodePcm16 on the raw sample bytes.
 export function livePcm(chunks) {
-  if (chunks.length < 1 || chunks.length > 3) throw Error("Invalid batch");
+  if (chunks.length < 1 || chunks.length > 6) throw Error("Invalid batch");
   let size = 0;
   for (const bytes of chunks) {
     const header = new DataView(
@@ -171,6 +183,7 @@ export function livePcm(chunks) {
       throw Error("Invalid live clip");
     size += bytes.length - 44;
   }
+  if (size > 576000) throw Error("Invalid batch duration");
   const pcm = new Uint8Array(size);
   let offset = 0;
   for (const bytes of chunks) {
@@ -178,4 +191,19 @@ export function livePcm(chunks) {
     offset += bytes.length - 44;
   }
   return pcm.buffer;
+}
+
+// Native offsets restart at zero on each Listen. Anchor once per session.
+export function captureTime(last, session, offset) {
+  const origin =
+    last?.captureSession === session
+      ? last.captureOrigin
+      : last
+        ? Math.floor(last.start) + 1
+        : 0;
+  return {
+    captureSession: session,
+    captureOrigin: origin,
+    start: origin + offset,
+  };
 }
