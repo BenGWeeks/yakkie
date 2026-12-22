@@ -66,7 +66,7 @@ export function Diagnostics({
   const metrics = useSyncExternalStore(stats.subscribe, stats.snapshot);
   const [all, expand] = useState(false);
   const header = [
-    "Yakkie 0.2.39",
+    "Yakkie 0.2.40",
     Platform.OS + " " + Platform.Version,
     ...Object.entries(metrics).map(([key, row]) => summary(key, row, ui)),
   ];

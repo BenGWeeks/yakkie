@@ -1,6 +1,9 @@
 // Only fixed result codes and numeric timing are ever included in reports.
 const codes = new Set([
   "TLS",
+  "CERT_EXPIRED",
+  "VOICE_ERROR",
+  "MIC_ERROR",
   "DNS",
   "TIMEOUT",
   "CONNECT",

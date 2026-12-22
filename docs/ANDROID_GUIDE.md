@@ -134,3 +134,9 @@ Mean delay runs from delivery of a complete clip to its processing result, inclu
 Tap the keyboard icon and enter a word or phrase. Yakkie checks for a complete match in its bundled vocabulary and phrasebook first. For example, typing “Scorpion” in English with Hungarian selected returns “skorpió” locally. Other typed replies go to your configured gateway, including when live recognition runs on the phone. The gateway needs the authenticated `/text` route. Diagnostics records the request status and elapsed time without the text.
 
 Conversation times follow captured audio. Restarting Listen with the conversation still open continues from the previous card, excluding the paused interval. A group of clips shares its first timestamp. When the phone falls behind, it can process up to six nearby clips together within 18 seconds of audio. Up to 18 clips or 54 seconds of audio can wait. If **Missed clips** increases, try Tiny or your gateway for the next session.
+
+## Voice replies
+
+**Say something** pauses live capture while you dictate. Wait for **Listening to you** before speaking. Voice replies use the gateway even when conversation recognition runs on the phone. After you submit, the translation appears in the reply panel. If translation fails, the panel shows the reason and offers **Record again**, **Type a reply** and **Settings**. The temporary recording is deleted after the attempt. Recording again makes a fresh clip.
+
+In **Settings → Diagnostics**, look for the most recent **VOICE** result. **NO_AUDIO** means no translated speech came back. **CERT_EXPIRED** means the saved gateway certificate has expired. Check the phone clock and pair again using the current trusted setup.

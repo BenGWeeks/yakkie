@@ -1,5 +1,6 @@
+import { voiceError, voiceTranslation, voiceMessage } from "./voiceReply";
 import { captureTime } from "./liveQueue";
-import { logSetting } from "./clip";
+import { logVoice, logSetting } from "./clip";
 import { RecognitionSettings } from "./RecognitionSettings";
 import { localSession, readMode, localConsent } from "./deviceSpeech";
 import { clipSpeakers, speakerKey, freeSpeaker } from "./segments";
@@ -159,6 +160,8 @@ export default function App() {
     "Pide permiso a todos. El audio se envía a tu servidor aunque cambies de app o bloquees la pantalla. Detén la escucha desde la notificación.",
     "Demandez l’accord de tous. Le son est envoyé à votre serveur même si vous changez d’appli ou verrouillez l’écran. Arrêtez l’écoute depuis la notification.",
   ];
+
+  const [voiceFailure, setVoiceFailure] = useState("");
 
   const [inlineReply, setInlineReply] = useState(false);
   const resumeRoom = useRef(false);
@@ -413,6 +416,7 @@ export default function App() {
     );
   }
   function reset() {
+    setVoiceFailure("");
     setCollapsed(false);
     dismissals.clear();
     live.warn("");
@@ -427,7 +431,10 @@ export default function App() {
     L([]);
     D(false);
   }
-  async function run(job: (signal: AbortSignal) => Promise<Line[]>) {
+  async function run(
+    job: (signal: AbortSignal) => Promise<Line[]>,
+    onFailure?: (code: string) => void,
+  ) {
     const c = new AbortController();
     pending.current = c;
     B(true);
@@ -438,8 +445,12 @@ export default function App() {
       const next = await job(c.signal);
       if (pending.current === c && !c.signal.aborted)
         L(next === lines ? next : withTips([], next, from, ui, codes));
-    } catch {
-      if (pending.current === c) H(true);
+      if (pending.current === c && c.signal.aborted) onFailure?.("TIMEOUT");
+    } catch (error) {
+      if (pending.current === c) {
+        if (onFailure) onFailure(voiceError(error, c.signal.aborted));
+        else H(true);
+      }
     } finally {
       clearTimeout(timer);
       if (pending.current === c) {
@@ -615,6 +626,7 @@ export default function App() {
       }
     },
   });
+  const waitingForMic = live.waitingForMic;
   function listen() {
     if (!supportsLive) {
       start();
@@ -661,6 +673,24 @@ export default function App() {
         { text: l[0], onPress: begin },
       ],
     );
+  }
+  function requestVoice() {
+    if (
+      lock.current ||
+      waitingForMic ||
+      live.state === "connecting" ||
+      live.state === "finishing"
+    )
+      return;
+    setVoiceFailure("");
+    if (!base.trim() || !token.trim()) {
+      setVoiceFailure("SETUP");
+      logVoice("SETUP", 0, !!certificate);
+      return;
+    }
+    if (live.state === "listening") {
+      live.stop(true);
+    } else start(true);
   }
   function start(own = false) {
     if (lock.current) return;
@@ -722,7 +752,15 @@ export default function App() {
     } catch {
       H(true);
     } finally {
-      if (!started && ownReply.current) endDictation(false);
+      if (!started && ownReply.current) {
+        if (AppState.currentState === "active") {
+          H(false);
+          deny(false);
+          setVoiceFailure("MIC_ERROR");
+          logVoice("MIC_ERROR", 0, !!certificate);
+        }
+        endDictation(false);
+      }
       block(false);
       lock.current = false;
     }
@@ -731,6 +769,11 @@ export default function App() {
     if (lock.current) return;
     lock.current = true;
     clearTimeout(limit.current);
+    const began = Date.now();
+    function failedVoice(code: string) {
+      setVoiceFailure(code);
+      logVoice(code, Date.now() - began, !!certificate);
+    }
     let uri: string | null = null;
     try {
       await recorder.stop();
@@ -740,58 +783,61 @@ export default function App() {
         playsInSilentMode: true,
       });
       mark(false);
+      if (send && !uri && ownReply.current) failedVoice("NO_AUDIO");
       if (send && uri) {
         const audio = uri;
         const own = ownReply.current;
 
-        await run(async (signal) => {
-          const next = await sendClip(
-            audio,
-            base,
-            token,
-            codes[own ? ui : from],
-            codes[own ? destination : to],
-            signal,
-            certificate,
-            ui === 0 && (own || from === -1 || from === 0)
-              ? codes[destination]
-              : "",
-          );
-          if (signal.aborted) return lines;
-          if (own || next[0]?.reply === codes[destination]) {
-            const text = next
-              .map((l) => l.translation?.trim())
-              .filter(Boolean)
-              .join(" ");
-            if (!text) throw Error("Empty reply");
-            const item = {
-              own: true,
-              text,
-              language: destination,
-              meaning: next.map((l) => l.text).join(" "),
-              hint:
-                destination === 1 && ui === 0
-                  ? hungarianGuide(text)
-                  : undefined,
-            };
-            remember(item.meaning);
-            const rest = queue.filter(
-              (q) => q.language !== destination || q.text !== text,
+        await run(
+          async (signal) => {
+            const next = await sendClip(
+              audio,
+              base,
+              token,
+              codes[own ? ui : from],
+              codes[own ? destination : to],
+              signal,
+              certificate,
+              ui === 0 && (own || from === -1 || from === 0)
+                ? codes[destination]
+                : "",
+              own,
             );
-            setCollapsed(false);
-            changeQueue([item, ...rest.slice(0, 2)]);
-            return lines;
-          }
-          D(false);
-          N({});
-          A("");
-          hear(next, from, to);
-          offerReplies(next, from);
-          return clipSpeakers(next, undefined);
-        });
+            if (signal.aborted) return lines;
+            if (own || next[0]?.reply === codes[destination]) {
+              const text = voiceTranslation(next);
+              const item = {
+                own: true,
+                text,
+                language: destination,
+                meaning: next.map((l) => l.text).join(" "),
+                hint:
+                  destination === 1 && ui === 0
+                    ? hungarianGuide(text)
+                    : undefined,
+              };
+              remember(item.meaning);
+              const rest = queue.filter(
+                (q) => q.language !== destination || q.text !== text,
+              );
+              setCollapsed(false);
+              changeQueue([item, ...rest.slice(0, 2)]);
+              if (own) logVoice("OK", Date.now() - began, !!certificate);
+              return lines;
+            }
+            D(false);
+            N({});
+            A("");
+            hear(next, from, to);
+            offerReplies(next, from);
+            return clipSpeakers(next, undefined);
+          },
+          own ? failedVoice : undefined,
+        );
       }
     } catch {
-      H(true);
+      if (send && ownReply.current) failedVoice("MIC_ERROR");
+      else H(true);
     } finally {
       if (uri)
         try {
@@ -1498,41 +1544,133 @@ export default function App() {
                 )}
             </View>
           )}
-          {!typing && !!queue.length && !inlineReply && !replyAfter && (
-            <PracticeBar
-              hearReply={
-                live.state === "listening" ? live.hearReply : undefined
-              }
-              onRetry={() =>
-                live.state === "listening" ? live.stop(true) : start(true)
-              }
-              collapsed={collapsed}
-              onToggle={() => setCollapsed((value) => !value)}
-              ask={ask}
-              live={live.state !== "off"}
-              hiddenControls={
-                recording ||
-                busy ||
-                live.state === "finishing" ||
-                live.state === "connecting"
-              }
-              key={queue[0].language + queue[0].text}
-              queue={queue}
-              change={changeQueue}
-              dismissReplies={(all) =>
-                changeQueue(dismissals.dismiss(queue, all))
-              }
-              ui={ui}
-              colors={c}
-              play={live.state !== "off" ? live.play : play}
-              recorder={recorder}
-              base={base}
-              token={token}
-              certificate={certificate}
-              configure={configure}
-              block={block}
-            />
+          {waitingForMic && (
+            <View
+              style={{
+                backgroundColor: c.surface,
+                borderTopWidth: 2,
+                borderTopColor: c.green,
+                padding: 12,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 10,
+              }}
+            >
+              <ActivityIndicator color={c.green} />
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{ color: c.ink, flex: 1 }}
+              >
+                {
+                  [
+                    "Finishing conversation audio before recording…",
+                    "A beszélgetés feldolgozása a felvétel előtt…",
+                    "Terminando el audio antes de grabar…",
+                    "Traitement de la conversation avant l’enregistrement…",
+                  ][ui]
+                }
+              </Text>
+            </View>
           )}
+          {!!voiceFailure && !inlineReply && !typing && (
+            <View
+              style={{
+                backgroundColor: c.surface,
+                borderTopWidth: 2,
+                borderTopColor: c.green,
+                padding: 12,
+                gap: 8,
+              }}
+            >
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+              >
+                <Text
+                  accessibilityRole="alert"
+                  style={{ color: c.danger, flex: 1 }}
+                >
+                  {voiceMessage(voiceFailure, ui)}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={p[1]}
+                  style={s.icon}
+                  onPress={() => setVoiceFailure("")}
+                >
+                  <X color={c.ink} size={21} />
+                </Pressable>
+              </View>
+              <View style={s.row}>
+                {live.state !== "connecting" &&
+                  live.state !== "finishing" &&
+                  button(
+                    [
+                      "Record again",
+                      "Új felvétel",
+                      "Volver a grabar",
+                      "Réenregistrer",
+                    ][ui],
+                    requestVoice,
+                    true,
+                    Mic,
+                  )}
+                {button(
+                  typeLabel[ui],
+                  () => {
+                    setVoiceFailure("");
+                    setTyping(true);
+                  },
+                  false,
+                  TypeIcon,
+                )}
+                {button(
+                  ["Settings", "Beállítások", "Ajustes", "Réglages"][ui],
+                  () => {
+                    setVoiceFailure("");
+                    configure();
+                  },
+                )}
+              </View>
+            </View>
+          )}
+          {!voiceFailure &&
+            !waitingForMic &&
+            !typing &&
+            !!queue.length &&
+            !inlineReply &&
+            !replyAfter && (
+              <PracticeBar
+                hearReply={
+                  live.state === "listening" ? live.hearReply : undefined
+                }
+                onRetry={() => requestVoice()}
+                collapsed={collapsed}
+                onToggle={() => setCollapsed((value) => !value)}
+                ask={ask}
+                live={live.state !== "off"}
+                hiddenControls={
+                  recording ||
+                  busy ||
+                  live.state === "finishing" ||
+                  live.state === "connecting"
+                }
+                key={queue[0].language + queue[0].text}
+                queue={queue}
+                change={changeQueue}
+                dismissReplies={(all) =>
+                  changeQueue(dismissals.dismiss(queue, all))
+                }
+                ui={ui}
+                colors={c}
+                play={live.state !== "off" ? live.play : play}
+                recorder={recorder}
+                base={base}
+                token={token}
+                certificate={certificate}
+                configure={configure}
+                block={block}
+              />
+            )}
         </View>
         {tab !== "live" && live.state !== "off" && (
           <View
@@ -2043,7 +2181,7 @@ export default function App() {
               <View style={s.inline}>
                 <Image source={yak} style={{ width: 40, height: 40 }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.title}>Yakkie 0.2.39</Text>
+                  <Text style={s.title}>Yakkie 0.2.40</Text>
                   <Text style={s.sub}>
                     {
                       [
@@ -2060,6 +2198,8 @@ export default function App() {
           </ScrollView>
         )}
         {tab === "live" &&
+          !voiceFailure &&
+          !waitingForMic &&
           !practising &&
           !recording &&
           !busy &&
@@ -2130,9 +2270,7 @@ export default function App() {
                     "Enregistrez vos mots pour les traduire",
                   ][ui]
                 }
-                onPress={() =>
-                  live.state === "listening" ? live.stop(true) : start(true)
-                }
+                onPress={() => requestVoice()}
                 style={({ pressed }) => ({
                   flexDirection: "row",
                   justifyContent: "center",
