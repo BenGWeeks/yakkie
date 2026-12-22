@@ -129,6 +129,7 @@ words.push(
   ["more slowly", "lassabban", "más despacio", "plus lentement"],
   ["I understand", "értem", "entiendo", "je comprends"],
   ["I don't understand", "nem értem", "no entiendo", "je ne comprends pas"],
+  ["scorpion", "skorpió", "escorpión", "scorpion"],
 );
 function normal(value) {
   return (
