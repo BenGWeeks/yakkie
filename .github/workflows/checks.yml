@@ -30,7 +30,8 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - run: npm ci --ignore-scripts
+      - if: matrix.check == 'lint' || matrix.check == 'format'
+        run: npm ci --ignore-scripts
       - run: npm run ${{ matrix.check }}
   unit:
     runs-on: ubuntu-latest
@@ -67,7 +68,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm --prefix website ci --ignore-scripts
       - run: npm run build
-      - run: npm --prefix website run typecheck
+      - if: matrix.engine == 'chromium'
+        run: npm --prefix website run typecheck
       - run: npx --no-install playwright install --with-deps ${{ matrix.engine }}
       - run: npm run browser -- ${{ matrix.engine }}
   mobile:

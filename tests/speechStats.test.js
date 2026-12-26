@@ -59,3 +59,20 @@ test("peak queued audio excludes the in-flight batch and periods without speech"
   assert.equal(Math.max(...samples), 3700);
   assert.equal(samples.at(-1), 0);
 });
+
+test("diagnostics notify active listeners only for accepted updates and resets", () => {
+  const store = speechStats();
+  const run = store.session();
+  const counts = [];
+  const unsubscribe = store.subscribe(() =>
+    counts.push(store.snapshot().Base?.count),
+  );
+  run("unknown");
+  run("Base", { count: 2 });
+  store.clear();
+  run("Base", { count: 3 });
+  unsubscribe();
+  store.session()("Base", { count: 4 });
+  assert.deepEqual(counts, [2, undefined]);
+  assert.equal(store.snapshot().Base.count, 4);
+});

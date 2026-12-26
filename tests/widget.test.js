@@ -46,3 +46,25 @@ test("a full monthly word rotation has four nonempty translations per entry", ()
     rows.every((row) => row.length === 4 && row.every((word) => word.trim())),
   );
 });
+
+test("the speaker stays visible against its disk in every widget theme", () => {
+  for (const style of widget.variants) {
+    const disk = widget.themed(resource("drawable/yak_disk"), style);
+    const speaker = widget.themed(resource("drawable/yak_speaker"), style);
+    const lime = style.label === "Lime";
+    assert.ok(
+      disk.includes(`android:color="${lime ? "#0f172a" : "#9dff0a"}"`),
+      style.label,
+    );
+    const strokes = Array.from(
+      speaker.matchAll(/android:strokeColor="([^"]+)"/g),
+      (match) => match[1],
+    );
+    assert.ok(strokes.length > 0);
+    assert.deepEqual(
+      [...new Set(strokes)],
+      [lime ? "#9dff0a" : "#0f172a"],
+      style.label,
+    );
+  }
+});
